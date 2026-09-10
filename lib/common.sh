@@ -376,6 +376,9 @@ AUR_HELPER="${AUR_HELPER:-paru}"
 # Pamac Package: pamac-all or pamac-aur
 PAMAC_PKG="${PAMAC_PKG:-pamac-all}"
 
+# Shelly Package from AUR
+SHELLY_PKG="${SHELLY_PKG:-shelly}"
+
 # DNS Provider: cloudflare, quad9, google, adguard, or none
 DNS_PROVIDER="${DNS_PROVIDER:-cloudflare}"
 
@@ -385,6 +388,7 @@ SKIP_MIRRORS="${SKIP_MIRRORS:-false}"
 SKIP_CHAOTIC="${SKIP_CHAOTIC:-false}"
 SKIP_FLATPAK="${SKIP_FLATPAK:-false}"
 SKIP_PAMAC="${SKIP_PAMAC:-false}"
+SKIP_SHELLY="${SKIP_SHELLY:-false}"
 SKIP_EXTRAS="${SKIP_EXTRAS:-false}"
 SKIP_DNS="${SKIP_DNS:-false}"
 SKIP_LINUXTOYS="${SKIP_LINUXTOYS:-false}"

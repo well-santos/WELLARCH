@@ -28,6 +28,7 @@ Isso mostra **exatamente** o que seria feito, sem fazer mudanças no sistema.
 Responde automaticamente com as opções padrão:
 - AUR Helper: **Paru**
 - Pamac: **Pamac-all** (GUI + AUR + Flatpak)
+- Shelly: instalação opcional via AUR
 - DNS: **Cloudflare** (1.1.1.1)
 - Flatpaks: **8 apps** (Blender, Krita, Discord, etc)
 
@@ -49,6 +50,7 @@ Mostra prompts para você confirmar/escolher cada opção antes de executar.
 | `--skip-dns` | Não alterar DNS |
 | `--skip-flatpak` | Não instalar Flatpak |
 | `--skip-pamac` | Não instalar Pamac |
+| `--skip-shelly` | Não instalar Shelly |
 | `--skip-gpu` | Não instalar drivers GPU |
 | `--skip-cleanup` | Não limpar sistema |
 | `--help` | Mostra menu completo de ajuda |
@@ -67,11 +69,12 @@ Mostra prompts para você confirmar/escolher cada opção antes de executar.
 3. **Chaotic AUR** - Repositório extra de pacotes
 4. **Flatpak** - Gerenciador de aplicativos
 5. **Pamac** - Gerenciador gráfico de pacotes
-6. **Apps Essenciais** - Ferramentas, temas, etc
-7. **LinuxToys** - Script de utilitários
-8. **DNS** - Cloudflare, Quad9, Google, AdGuard
-9. **Shell** - Configuração de terminal
-10. **Limpeza** - Remove arquivos temporários
+6. **Shelly** - Instalação opcional via AUR
+7. **Apps Essenciais** - Ferramentas, temas, etc
+8. **LinuxToys** - Script de utilitários
+9. **DNS** - Cloudflare, Quad9, Google, AdGuard
+10. **Shell** - Configuração de terminal
+11. **Limpeza** - Remove arquivos temporários
 
 ---
 

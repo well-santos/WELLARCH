@@ -546,6 +546,7 @@ SKIP_MIRRORS=false
 SKIP_CHAOTIC=false
 SKIP_FLATPAK=false
 SKIP_PAMAC=false
+SKIP_SHELLY=false
 SKIP_EXTRAS=false
 SKIP_DNS=false
 SKIP_LINUXTOYS=false
@@ -669,6 +670,10 @@ while [ $# -gt 0 ]; do
 		SKIP_PAMAC=true
 		shift
 		;;
+	--skip-shelly)
+		SKIP_SHELLY=true
+		shift
+		;;
 	--skip-extras)
 		SKIP_EXTRAS=true
 		shift
@@ -723,6 +728,7 @@ ${AMARELO}OPÇÕES DE SKIP (pular etapas):${NC}
   --skip-chaotic         Pula configuração do Chaotic AUR
   --skip-flatpak         Pula instalação de Flatpak e apps
   --skip-pamac           Pula instalação do Pamac
+	--skip-shelly          Pula instalação do Shelly
   --skip-extras          Pula apps e temas essenciais
   --skip-dns             Pula configuração de DNS
   --skip-linuxtoys       Pula instalação do LinuxToys
@@ -792,11 +798,12 @@ echo -e "   2. AUR Helper & Chaotic AUR"
 echo -e "   3. Flatpak & Flathub"
 echo -e "   4. Aplicativos Flatpak"
 echo -e "   5. Gerenciador Pamac"
-echo -e "   6. Apps e Temas Essenciais"
-echo -e "   7. LinuxToys"
-echo -e "   8. Configuração de DNS"
-echo -e "   9. Configuração do Shell"
-echo -e "  10. Limpeza do Sistema"
+echo -e "   6. Shelly"
+echo -e "   7. Apps e Temas Essenciais"
+echo -e "   8. LinuxToys"
+echo -e "   9. Configuração de DNS"
+echo -e "  10. Configuração do Shell"
+echo -e "  11. Limpeza do Sistema"
 echo -e "-------------------------------------------------------------"
 echo ""
 
@@ -863,9 +870,26 @@ case "$pamac_choice" in
 	;;
 esac
 
+# Menu para escolher Shelly
+echo ""
+echo -e "${AMARELO}3. Deseja instalar o Shelly?${NC}"
+if [[ "$SKIP_SHELLY" != true ]]; then
+	shelly_choice=$(menu_select "Instalar o Shelly" "Sim (padrão)" "Não")
+	case "$shelly_choice" in
+	*"Não"*)
+		SKIP_SHELLY=true
+		echo -e "${AMARELO}⏭️  Shelly não será instalado${NC}"
+		;;
+	*)
+		SKIP_SHELLY=false
+		echo -e "${VERDE}✓ Shelly será instalado${NC}"
+		;;
+	esac
+fi
+
 # Menu para escolher DNS
 echo ""
-echo -e "${AMARELO}3. Qual provedor de DNS você deseja?${NC}"
+echo -e "${AMARELO}4. Qual provedor de DNS você deseja?${NC}"
 dns_choice=$(menu_select "Selecione o provedor de DNS" "Cloudflare (padrão, 1.1.1.1) - Privacidade" \
 	"Quad9 (9.9.9.9) - Segurança" \
 	"Google (8.8.8.8) - Velocidade" \
@@ -1082,7 +1106,12 @@ wellarch_install_flatpak_apps
 wellarch_install_pamac
 
 # ---------------------------------------------------------
-# 8. TEMAS, APLICATIVOS E FERRAMENTAS
+# 8. SHELLY (via AUR Helper)
+# ---------------------------------------------------------
+wellarch_install_shelly
+
+# ---------------------------------------------------------
+# 9. TEMAS, APLICATIVOS E FERRAMENTAS
 # ---------------------------------------------------------
 wellarch_install_extras
 

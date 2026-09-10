@@ -13,6 +13,9 @@ AUR_HELPER="paru"
 # pamac-aur: CLI only with AUR support
 PAMAC_PKG="pamac-all"
 
+# Shelly package from AUR
+SHELLY_PKG="shelly"
+
 # DNS Provider: cloudflare, quad9, google, adguard, or none
 # cloudflare: 1.1.1.1 - Privacy focused
 # quad9: 9.9.9.9 - Security focused
@@ -40,6 +43,9 @@ SKIP_FLATPAK="false"
 
 # Skip Pamac installation
 SKIP_PAMAC="false"
+
+# Skip Shelly installation
+SKIP_SHELLY="false"
 
 # Skip extra apps and themes (VS Code, cursor theme, etc.)
 SKIP_EXTRAS="false"

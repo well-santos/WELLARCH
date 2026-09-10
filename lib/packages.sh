@@ -33,6 +33,35 @@ wellarch_install_pamac() {
     echo -e "${VERDE}✅ Pamac instalado!${NC}"
 }
 
+wellarch_install_shelly() {
+    show_progress "Instalação do Shelly"
+
+    if [[ "$SKIP_SHELLY" == true ]]; then
+        echo -e "${AMARELO}⏭️  Pulando Shelly (--skip-shelly)${NC}"
+        add_skipped_step "Instalação do Shelly"
+        return 0
+    fi
+
+    if pacman -Q "$SHELLY_PKG" &>/dev/null; then
+        echo "✅ Shelly já está instalado. Pulando."
+        return 0
+    fi
+
+    echo "🛍️  Instalando $SHELLY_PKG..."
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        echo "(dry-run) pulando instalação do $SHELLY_PKG"
+        return 0
+    fi
+
+    ensure_base_devel
+    if ! $AUR_HELPER -S "$SHELLY_PKG" --noconfirm; then
+        parar_com_erro "Instalação do $SHELLY_PKG"
+    fi
+    INSTALLED_PACKAGES+=("Shelly")
+    record_installed_item pacman "$SHELLY_PKG"
+    echo -e "${VERDE}✅ Shelly instalado!${NC}"
+}
+
 wellarch_install_extras() {
     show_progress "Temas, Aplicativos e Ferramentas"
 

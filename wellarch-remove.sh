@@ -176,8 +176,19 @@ else
 fi
 echo ""
 
-# 5. Remover Apps e Temas Essenciais
-echo -e "${AZUL}5. Removendo apps e temas essenciais...${NC}"
+# 5. Remover Shelly
+echo -e "${AZUL}5. Removendo Shelly...${NC}"
+if manifest_contains pacman "$SHELLY_PKG"; then
+    echo "   Removendo Shelly..."
+    sudo pacman -Rns "$SHELLY_PKG" --noconfirm 2>/dev/null || true
+    echo -e "   ${VERDE}✓ Shelly removido${NC}"
+else
+    echo -e "   ℹ️  Shelly não está instalado"
+fi
+echo ""
+
+# 6. Remover Apps e Temas Essenciais
+echo -e "${AZUL}6. Removendo apps e temas essenciais...${NC}"
 EXTRA_PKGS=(
     "cursor-fluent"
     "fluent-cursor-theme"

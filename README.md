@@ -42,6 +42,7 @@ O **WELLARCH** é um script de shell robusto projetado para transformar uma inst
 - **AUR Helper:** Escolha entre Paru ou Yay (Instalação via Chaotic-AUR ou fallback binário do AUR).
 - **Chaotic AUR:** Integração automática do repositório Chaotic AUR para instalações mais rápidas e helpers pré-compilados (quando disponível, tem prioridade sobre AUR).
 - **Pamac:** Escolha entre Pamac-all (GUI completa) ou Pamac-aur (CLI).
+- **Shelly:** Opção de instalação via AUR, além do Pamac.
 - **Configuração de DNS:** Escolha entre Cloudflare, Quad9, Google ou AdGuard via NetworkManager.
 - **Flatpak & Flathub:** Configuração completa do ambiente Flatpak e repositório Flathub.
 - **Apps e Temas Essenciais:** Instala cursor Fluent, GDM Settings, GNOME Themes Extra e Visual Studio Code.
@@ -224,6 +225,7 @@ O script também suporta argumentos para maior controle e segurança:
 | `--skip-chaotic` | Pula a instalação do repositório Chaotic AUR. |
 | `--skip-flatpak` | Pula a instalação do Flatpak e aplicativos Flathub. |
 | `--skip-pamac` | Pula a instalação do Pamac (gerenciador de pacotes gráfico). |
+| `--skip-shelly` | Pula a instalação do Shelly. |
 | `--skip-extras` | Pula a instalação de apps e temas essenciais. |
 | `--skip-dns` | Pula a configuração de DNS. |
 | `--skip-linuxtoys` | Pula a instalação do LinuxToys. |
