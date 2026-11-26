@@ -31,16 +31,12 @@ format:
 
 check: lint
 	@echo "Running syntax check..."
-	@bash -n wellarch.sh
-	@bash -n install.sh
-	@bash -n wellarch-remove.sh
-	@bash -n lib/common.sh
-	@bash -n lib/*.sh
+	@bash -n wellarch.sh install.sh wellarch-remove.sh lib/*.sh tests/*.sh
 	@echo "✓ Syntax check complete"
 
 test:
 	@echo "Running test suite..."
-	@chmod +x tests/test_functions.sh
+	@chmod +x tests/test_functions.sh tests/test_dry_run.sh
 	@bash tests/test_functions.sh
 	@$(MAKE) test-dry-run
 	@echo "✓ Tests complete"

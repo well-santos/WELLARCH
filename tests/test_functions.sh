@@ -1,45 +1,39 @@
 #!/bin/bash
 # ==============================================================================
 # WELLARCH Test Suite
-# Basic tests for WELLARCH functions
+# Unit and regression tests for WELLARCH v16.0.0
 # ==============================================================================
 
-# Don't use set -e as we want to continue after assertion failures
 set -uo pipefail
 
-# Colors
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# Test counters
 TESTS_RUN=0
 TESTS_PASSED=0
 TESTS_FAILED=0
 
-# Get script directory
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Source the common library
 if [[ -f "${SCRIPT_DIR}/lib/common.sh" ]]; then
+    # shellcheck source=lib/common.sh
     source "${SCRIPT_DIR}/lib/common.sh"
+    # shellcheck source=lib/menu.sh
+    source "${SCRIPT_DIR}/lib/menu.sh"
 else
     echo -e "${RED}ERROR: lib/common.sh not found${NC}"
     exit 1
 fi
 
-# ==============================================================================
-# TEST HELPERS
-# ==============================================================================
-
 assert_equals() {
     local expected="$1"
     local actual="$2"
     local message="${3:-}"
-    
+
     ((TESTS_RUN++)) || true
-    
+
     if [[ "$expected" == "$actual" ]]; then
         ((TESTS_PASSED++)) || true
         echo -e "  ${GREEN}✓${NC} $message"
@@ -55,9 +49,9 @@ assert_equals() {
 assert_true() {
     local condition="$1"
     local message="${2:-}"
-    
+
     ((TESTS_RUN++)) || true
-    
+
     if eval "$condition" 2>/dev/null; then
         ((TESTS_PASSED++)) || true
         echo -e "  ${GREEN}✓${NC} $message"
@@ -72,9 +66,9 @@ assert_true() {
 assert_false() {
     local condition="$1"
     local message="${2:-}"
-    
+
     ((TESTS_RUN++)) || true
-    
+
     if ! eval "$condition" 2>/dev/null; then
         ((TESTS_PASSED++)) || true
         echo -e "  ${GREEN}✓${NC} $message"
@@ -91,13 +85,8 @@ run_test() {
     echo -e "\n${YELLOW}Testing: $test_name${NC}"
 }
 
-# ==============================================================================
-# TESTS
-# ==============================================================================
-
 test_colors() {
     run_test "Color definitions"
-    
     assert_true '[[ -n "$GREEN" || -z "$GREEN" ]]' "GREEN is defined"
     assert_true '[[ -n "$RED" || -z "$RED" ]]' "RED is defined"
     assert_true '[[ -n "$YELLOW" || -z "$YELLOW" ]]' "YELLOW is defined"
@@ -106,78 +95,100 @@ test_colors() {
 
 test_version() {
     run_test "Version constant"
-    
     assert_true '[[ -n "$WELLARCH_VERSION" ]]' "WELLARCH_VERSION is defined"
     assert_true '[[ "$WELLARCH_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]' "Version follows semver format"
+    assert_equals "16.0.0" "$WELLARCH_VERSION" "Version is 16.0.0"
 }
 
 test_is_installed() {
     run_test "is_installed function"
-    
     assert_true 'is_installed bash' "bash should be installed"
     assert_true 'is_installed ls' "ls should be installed"
     assert_false 'is_installed nonexistent_command_12345' "nonexistent command should not be installed"
 }
 
-test_log_level() {
-    run_test "Log level functions"
-    
-    # Test set_log_level
+test_log_level_and_set_e() {
+    run_test "Log level functions and set -e safety"
     set_log_level "debug"
     assert_equals "3" "$LOG_LEVEL_NUM" "Debug level should be 3"
-    
     set_log_level "info"
     assert_equals "2" "$LOG_LEVEL_NUM" "Info level should be 2"
-    
     set_log_level "warn"
     assert_equals "1" "$LOG_LEVEL_NUM" "Warn level should be 1"
-    
     set_log_level "error"
     assert_equals "0" "$LOG_LEVEL_NUM" "Error level should be 0"
+
+    assert_true 'bash -e -c "source \"${SCRIPT_DIR}/lib/common.sh\"; set_log_level error; log_debug test; log_info test; log_warn test"' \
+        "Suppressed log functions return 0 under set -e"
+
+    set_log_level "info"
 }
 
-test_dns_providers() {
-    run_test "DNS Providers configuration"
-    
+test_show_progress_set_e() {
+    run_test "show_progress under set -e"
+    assert_true 'bash -e -c "source \"${SCRIPT_DIR}/lib/common.sh\"; reset_progress; set_total_steps 13; show_progress step1 >/dev/null; show_progress step2 >/dev/null"' \
+        "show_progress succeeds from CURRENT_STEP=0 under set -e"
+}
+
+test_dns_providers_and_resolver() {
+    run_test "DNS Providers configuration & resolve_dns_servers"
     assert_true '[[ -n "${DNS_PROVIDERS[cloudflare]}" ]]' "Cloudflare DNS is defined"
     assert_true '[[ -n "${DNS_PROVIDERS[google]}" ]]' "Google DNS is defined"
     assert_true '[[ -n "${DNS_PROVIDERS[quad9]}" ]]' "Quad9 DNS is defined"
     assert_true '[[ -n "${DNS_PROVIDERS[adguard]}" ]]' "AdGuard DNS is defined"
-    
-    # Check DNS format (should contain commas for multiple servers)
     assert_true '[[ "${DNS_PROVIDERS[cloudflare]}" == *","* ]]' "Cloudflare has multiple DNS servers"
+
+    DNS_SERVERS=""
+    resolve_dns_servers "quad9"
+    assert_equals "${DNS_PROVIDERS[quad9]}" "$DNS_SERVERS" "resolve_dns_servers sets Quad9 DNS_SERVERS"
+
+    resolve_dns_servers "none"
+    assert_equals "" "$DNS_SERVERS" "resolve_dns_servers clears DNS_SERVERS for none"
+}
+
+test_official_repo_list() {
+    run_test "Official repository list (no defunct community)"
+    assert_false 'grep -Eq "for repo in .*community" "${SCRIPT_DIR}/lib/common.sh"' "lib/common.sh does not query defunct community repo"
 }
 
 test_temp_dir() {
     run_test "Temporary directory management"
-    
-    # Criar diretório diretamente no shell atual para o array ser atualizado
     local tmpdir
     tmpdir=$(mktemp -d)
     TMP_DIRS+=("$tmpdir")
-    
+
     assert_true '[[ -d "$tmpdir" ]]' "Temp directory was created"
     assert_true '[[ "$tmpdir" == /tmp/* ]]' "Temp directory is in /tmp"
-    
+
     cleanup_temp_dirs
-    
-    # Check if directory was actually removed
-    ((TESTS_RUN++)) || true
-    if [[ ! -d "$tmpdir" ]]; then
-        ((TESTS_PASSED++)) || true
-        echo -e "  ${GREEN}✓${NC} Temp directory was cleaned up"
-    else
-        ((TESTS_FAILED++)) || true
-        echo -e "  ${RED}✗${NC} Temp directory was cleaned up"
-        echo -e "    Directory still exists: $tmpdir"
-        # Cleanup manually for test
-        rm -rf "$tmpdir" 2>/dev/null || true
-    fi
+    assert_false '[[ -d "$tmpdir" ]]' "Temp directory was cleaned up"
+    rm -rf "$tmpdir" 2>/dev/null || true
+}
+
+test_backup_restore_and_cleanup() {
+    run_test "Backup/restore behavior and cleanup guard"
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    local src="$tmpdir/sample.conf"
+    local bak="$tmpdir/sample.conf.bak"
+    echo "original" > "$src"
+
+    DRY_RUN=false
+    BACKUP_FILES=()
+    backup_file "$src" "$bak"
+    assert_true '[[ -f "$bak" ]]' "backup_file creates backup when DRY_RUN=false"
+
+    echo "modified" > "$src"
+    restore_backups
+    assert_equals "original" "$(cat "$src")" "restore_backups restores original file"
+    assert_equals "0" "${#BACKUP_FILES[@]}" "restore_backups clears BACKUP_FILES after running"
+
+    assert_true 'grep -q "WELLARCH_SUCCEEDED" "${SCRIPT_DIR}/wellarch.sh"' "wellarch.sh guards restore_backups with WELLARCH_SUCCEEDED"
+    rm -rf "$tmpdir"
 }
 
 test_config_paths() {
     run_test "Configuration paths"
-    
     assert_true '[[ -n "$WELLARCH_CONFIG_DIR" ]]' "Config dir is defined"
     assert_true '[[ -n "$WELLARCH_CONFIG_FILE" ]]' "Config file path is defined"
     assert_true '[[ -n "$WELLARCH_CACHE_DIR" ]]' "Cache dir is defined"
@@ -185,36 +196,48 @@ test_config_paths() {
 }
 
 test_external_urls() {
-    run_test "External URLs configuration"
-    
+    run_test "External URLs & LinuxToys AUR configuration"
     assert_true '[[ -n "$CHAOTIC_KEY" ]]' "Chaotic AUR key is defined"
     assert_true '[[ -n "$CHAOTIC_KEYSERVER" ]]' "Chaotic keyserver is defined"
     assert_true '[[ -n "$LINUXTOYS_URL" ]]' "LinuxToys URL is defined"
     assert_true '[[ "$LINUXTOYS_URL" == https://* ]]' "LinuxToys URL uses HTTPS"
+    assert_true 'grep -q "linuxtoys-bin" "${SCRIPT_DIR}/lib/linuxtoys.sh"' "lib/linuxtoys.sh installs LinuxToys via AUR linuxtoys-bin"
 }
 
-test_prompt_choice_default() {
-    run_test "prompt_choice with ASSUME_YES"
-    
+test_prompt_and_confirm() {
+    run_test "prompt_choice and confirm input handling"
     ASSUME_YES=true
     local result
     result=$(prompt_choice "Test prompt" "default_value")
-    
     assert_equals "default_value" "$result" "Should return default when ASSUME_YES=true"
-    
     ASSUME_YES=false
+
+    local ans_s ans_y ans_n
+    ans_s=$(confirm "Confirma?" <<< "s")
+    ans_y=$(confirm "Confirma?" <<< "y")
+    ans_n=$(confirm "Confirma?" <<< "n")
+    assert_equals "y" "$ans_s" "confirm accepts 's'"
+    assert_equals "y" "$ans_y" "confirm accepts 'y'"
+    assert_equals "n" "$ans_n" "confirm returns 'n' for 'n'"
 }
 
 test_bash_version_check() {
     run_test "Bash version check"
-    
-    # This should pass since we're running on Bash 4+
     assert_true 'check_bash_version 4 0' "Should pass for Bash 4.0+"
+}
+
+test_cli_flags() {
+    run_test "CLI --version, --help, and unknown flag rejection"
+    local ver_out
+    ver_out=$(bash "${SCRIPT_DIR}/wellarch.sh" --version)
+    assert_equals "WELLARCH v16.0.0" "$ver_out" "--version reports WELLARCH v16.0.0"
+
+    assert_true 'bash "${SCRIPT_DIR}/wellarch.sh" --help >/dev/null' "--help exits 0"
+    assert_false 'bash "${SCRIPT_DIR}/wellarch.sh" --invalid-flag-xyz >/dev/null 2>&1' "Unknown flag exits non-zero"
 }
 
 test_menu_tty_fallback() {
     run_test "Menu fallback to /dev/tty"
-
     if ! command -v script >/dev/null 2>&1; then
         ((TESTS_PASSED++)) || true
         echo -e "  ${GREEN}✓${NC} script utility not available; tty fallback test skipped"
@@ -223,7 +246,7 @@ test_menu_tty_fallback() {
     fi
 
     local output
-    output=$(script -q -c "bash -lc 'source \"${SCRIPT_DIR}/lib/menu.sh\"; menu_select \"Escolha\" \"Opção A\" \"Opção B\" <<< \"2\"'" /dev/null 2>&1 | tr -d '\r')
+    output=$(script -q -c "bash -lc 'source \"${SCRIPT_DIR}/lib/common.sh\"; source \"${SCRIPT_DIR}/lib/menu.sh\"; menu_select \"Escolha\" \"Opção A\" \"Opção B\" <<< \"2\"'" /dev/null 2>&1 | tr -d '\r')
 
     if [[ "$output" == *"[1]"* && "$output" == *"[2]"* ]] && [[ "$output" == *"Opção A"* || "$output" == *"Opção B"* ]]; then
         ((TESTS_PASSED++)) || true
@@ -238,7 +261,6 @@ test_menu_tty_fallback() {
 
 test_install_defaults_are_interactive() {
     run_test "Installer defaults keep interactive menus"
-
     if grep -Eq 'args=\("--dry-run"\)' "${SCRIPT_DIR}/install.sh"; then
         ((TESTS_FAILED++)) || true
         echo -e "  ${RED}✗${NC} install.sh forces dry-run when no arguments are provided"
@@ -250,76 +272,75 @@ test_install_defaults_are_interactive() {
 }
 
 test_script_syntax() {
-    run_test "Script syntax validation"
-    
-    assert_true 'bash -n "${SCRIPT_DIR}/wellarch.sh"' "wellarch.sh has valid syntax"
-    assert_true 'bash -n "${SCRIPT_DIR}/wellarch-remove.sh"' "wellarch-remove.sh has valid syntax"
-    assert_true 'bash -n "${SCRIPT_DIR}/install.sh"' "install.sh has valid syntax"
-    assert_true 'bash -n "${SCRIPT_DIR}/lib/common.sh"' "lib/common.sh has valid syntax"
+    run_test "Script syntax validation (all .sh files)"
+    local f
+    for f in "${SCRIPT_DIR}/wellarch.sh" "${SCRIPT_DIR}/wellarch-remove.sh" "${SCRIPT_DIR}/install.sh" "${SCRIPT_DIR}"/lib/*.sh "${SCRIPT_DIR}"/tests/*.sh; do
+        assert_true "bash -n \"$f\"" "$(basename "$f") has valid syntax"
+    done
+}
+
+test_v16_defaults_and_fixes() {
+    run_test "v16.0.0 defaults, package IDs, and regression checks"
+    assert_true 'grep -q "dev.vencord.Vesktop" "${SCRIPT_DIR}/wellarch.sh"' "Vesktop uses dev.vencord.Vesktop"
+    assert_true 'grep -q "SHELLY_PKG=\"shelly-bin\"" "${SCRIPT_DIR}/wellarch.sh"' "wellarch.sh initializes SHELLY_PKG"
+    assert_true 'grep -q "SHELLY_PKG=" "${SCRIPT_DIR}/wellarch-remove.sh"' "wellarch-remove.sh initializes SHELLY_PKG"
+    assert_true 'grep -q "SKIP_PAMAC=true" "${SCRIPT_DIR}/wellarch.sh"' "Pamac is optional (SKIP_PAMAC=true by default)"
+    assert_true 'grep -q "\*\"pamac-aur\"\*)" "${SCRIPT_DIR}/wellarch.sh"' "pamac-aur menu case matches lowercase"
+    assert_true 'grep -q "\-\-columns=application" "${SCRIPT_DIR}/lib/flatpak.sh"' "flatpak check uses --columns=application"
 }
 
 test_removed_features() {
     run_test "Removed optional features"
-
     assert_false 'grep -Eq "ProtonPlus|protonplus|Papirus|papirus|Plymouth|plymouth|quiet splash|setup_plymouth|SKIP_PLYMOUTH" "${SCRIPT_DIR}/wellarch.sh"' \
         "Main installer does not install icons or modify boot animation"
 }
 
 test_vscode_package() {
     run_test "Visual Studio Code package"
-
-    if grep -q 'install_pkg_preferred "Visual Studio Code" "visual-studio-code-bin"' "${SCRIPT_DIR}/lib/packages.sh"; then
-        ((TESTS_PASSED++)) || true
-        echo -e "  ${GREEN}✓${NC} Uses the official VS Code AUR package"
-    else
-        ((TESTS_FAILED++)) || true
-        echo -e "  ${RED}✗${NC} Uses the official VS Code AUR package"
-    fi
-    ((TESTS_RUN++)) || true
+    assert_true 'grep -q "install_pkg_preferred \"Visual Studio Code\" \"visual-studio-code-bin\"" "${SCRIPT_DIR}/lib/packages.sh"' \
+        "Uses the official VS Code AUR package"
 }
 
 test_safe_mode_guard() {
     run_test "Safe mode removed"
-
     assert_false 'grep -Eq "SAFE_MODE|safe_mode_enabled|allow_destructive_action|--unsafe|--safe" "${SCRIPT_DIR}/wellarch.sh"' \
         "Main installer does not contain safe mode"
 }
-
-# ==============================================================================
-# MAIN
-# ==============================================================================
 
 main() {
     echo -e "${YELLOW}╔═══════════════════════════════════════════════════════════╗${NC}"
     echo -e "${YELLOW}║           WELLARCH Test Suite v${WELLARCH_VERSION}                     ║${NC}"
     echo -e "${YELLOW}╚═══════════════════════════════════════════════════════════╝${NC}"
-    
-    # Run all tests
+
     test_colors
     test_version
     test_is_installed
-    test_log_level
-    test_dns_providers
+    test_log_level_and_set_e
+    test_show_progress_set_e
+    test_dns_providers_and_resolver
+    test_official_repo_list
     test_temp_dir
+    test_backup_restore_and_cleanup
     test_config_paths
     test_external_urls
-    test_prompt_choice_default
+    test_prompt_and_confirm
     test_bash_version_check
+    test_cli_flags
     test_menu_tty_fallback
     test_install_defaults_are_interactive
     test_script_syntax
+    test_v16_defaults_and_fixes
     test_removed_features
     test_vscode_package
     test_safe_mode_guard
-    
-    # Summary
+
     echo ""
     echo -e "${YELLOW}═══════════════════════════════════════════════════════════${NC}"
     echo -e "Tests run:    $TESTS_RUN"
     echo -e "Tests passed: ${GREEN}$TESTS_PASSED${NC}"
     echo -e "Tests failed: ${RED}$TESTS_FAILED${NC}"
     echo -e "${YELLOW}═══════════════════════════════════════════════════════════${NC}"
-    
+
     if [[ $TESTS_FAILED -gt 0 ]]; then
         echo -e "\n${RED}Some tests failed!${NC}"
         exit 1

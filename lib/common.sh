@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# WELLARCH Common Library v15.1.0
+# WELLARCH Common Library v16.0.0
 # Shared functions, colors, and constants for all WELLARCH scripts
 # ==============================================================================
 
@@ -13,17 +13,18 @@ readonly _WELLARCH_COMMON_LOADED=1
 # ==============================================================================
 # VERSION AND CONSTANTS
 # ==============================================================================
-readonly WELLARCH_VERSION="15.1.0"
+readonly WELLARCH_VERSION="16.0.0"
 
-# External URLs (exported for use by sourcing scripts)
+# External URLs & packages (exported for use by sourcing scripts)
 readonly CHAOTIC_KEY="3056513887B78AEB"
 readonly CHAOTIC_KEYSERVER="keyserver.ubuntu.com"
+readonly CHAOTIC_KEYSERVER_FALLBACK="hkps://keyserver.ubuntu.com:443"
 readonly CHAOTIC_KEYRING_URL="https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst"
 readonly CHAOTIC_MIRRORLIST_URL="https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst"
 readonly LINUXTOYS_URL="https://linux.toys/install.sh"
+readonly -a LINUXTOYS_AUR_PKGS=("linuxtoys-bin" "linuxtoys")
 readonly OHMYZSH_INSTALL_URL="https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/9112b53fa8b5ab556c7c893aa8be8a247ac512a0/tools/install.sh"
 readonly OHMYZSH_SHA256="5b16896b831243ebd2f409ecd99c3d231385cc706fbc564625057929ebee5e6e"
-readonly LINUXTOYS_SHA256="9ead4c13e02346481ec4ed3734b607e4a5c41f51223293cc9f6523a7b7ab963d"
 
 # DNS Providers (associative array for use by sourcing scripts)
 declare -A DNS_PROVIDERS=(
@@ -73,7 +74,7 @@ setup_colors
 check_bash_version() {
     local required_major="${1:-4}"
     local required_minor="${2:-0}"
-    
+
     if ((BASH_VERSINFO[0] < required_major)) || \
        ((BASH_VERSINFO[0] == required_major && BASH_VERSINFO[1] < required_minor)); then
         echo -e "${RED}❌ ERRO: Requer Bash ${required_major}.${required_minor} ou superior.${NC}" >&2
@@ -89,10 +90,10 @@ LOG_LEVEL_NUM=2  # Default: info
 
 set_log_level() {
     case "${1,,}" in
-        debug)   LOG_LEVEL_NUM=3 ;;
-        info)    LOG_LEVEL_NUM=2 ;;
+        debug)        LOG_LEVEL_NUM=3 ;;
+        info)         LOG_LEVEL_NUM=2 ;;
         warn|warning) LOG_LEVEL_NUM=1 ;;
-        error)   LOG_LEVEL_NUM=0 ;;
+        error)        LOG_LEVEL_NUM=0 ;;
         *)
             echo -e "${RED}❌ LOG_LEVEL inválido: $1 (use debug|info|warn|error)${NC}" >&2
             return 1
@@ -101,28 +102,36 @@ set_log_level() {
 }
 
 log_to_file() {
-    local log_file="${WELLARCH_LOG_FILE}"
+    local log_file="${LOGFILE:-$WELLARCH_LOG_FILE}"
     mkdir -p "$(dirname "$log_file")"
     echo "$(date '+%Y-%m-%dT%H:%M:%S%z') $*" >> "$log_file"
 }
 
 log_debug() {
-    [[ "$LOG_LEVEL_NUM" -ge 3 ]] && echo -e "${CYAN}[DEBUG]${NC} $*"
+    if ((LOG_LEVEL_NUM >= 3)); then
+        echo -e "${CYAN}[DEBUG]${NC} $*"
+    fi
     log_to_file "[DEBUG] $*"
 }
 
 log_info() {
-    [[ "$LOG_LEVEL_NUM" -ge 2 ]] && echo -e "${CYAN}$*${NC}"
+    if ((LOG_LEVEL_NUM >= 2)); then
+        echo -e "${CYAN}$*${NC}"
+    fi
     log_to_file "[INFO] $*"
 }
 
 log_warn() {
-    [[ "$LOG_LEVEL_NUM" -ge 1 ]] && echo -e "${YELLOW}⚠️ $*${NC}"
+    if ((LOG_LEVEL_NUM >= 1)); then
+        echo -e "${YELLOW}⚠️ $*${NC}"
+    fi
     log_to_file "[WARN] $*"
 }
 
 log_error() {
-    [[ "$LOG_LEVEL_NUM" -ge 0 ]] && echo -e "${RED}❌ $*${NC}" >&2
+    if ((LOG_LEVEL_NUM >= 0)); then
+        echo -e "${RED}❌ $*${NC}" >&2
+    fi
     log_to_file "[ERROR] $*"
 }
 
@@ -134,32 +143,42 @@ log_success() {
 record_installed_item() {
     local type="$1"
     local name="$2"
-    mkdir -p "$(dirname "$WELLARCH_MANIFEST_FILE")"
-    grep -Fqx -- "$type|$name" "$WELLARCH_MANIFEST_FILE" 2>/dev/null || \
-        printf '%s|%s\n' "$type" "$name" >> "$WELLARCH_MANIFEST_FILE"
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) manifest: ${type}|${name}"
+        return 0
+    fi
+    local manifest_file="${WELLARCH_MANIFEST_FILE}"
+    mkdir -p "$(dirname "$manifest_file")"
+    grep -Fqx -- "$type|$name" "$manifest_file" 2>/dev/null || \
+        printf '%s|%s\n' "$type" "$name" >> "$manifest_file"
 }
 
 run_quiet_with_progress() {
     local label="$1"
     shift
-    local pid
-    local key
-    local frame=0
+    local log_file="${LOGFILE:-$WELLARCH_LOG_FILE}"
+    mkdir -p "$(dirname "$log_file")"
 
-    "$@" >>"$WELLARCH_LOG_FILE" 2>&1 &
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) $*"
+        return 0
+    fi
+
+    local pid key frame=0 rc=0
+    "$@" >>"$log_file" 2>&1 &
     pid=$!
     while kill -0 "$pid" 2>/dev/null; do
         if [[ "${VERBOSE:-false}" != true && -t 0 && -t 1 ]]; then
             if read -r -t 0.1 -n 1 key; then
                 if [[ "$key" =~ [vV] ]]; then
                     VERBOSE=true
-                    printf '\nDetalhes ativados. Log: %s\n' "$WELLARCH_LOG_FILE"
+                    printf '\nDetalhes ativados. Log: %s\n' "$log_file"
                 fi
             fi
         fi
 
         if [[ "${VERBOSE:-false}" == true ]]; then
-            tail -n 1 "$WELLARCH_LOG_FILE" 2>/dev/null || true
+            tail -n 1 "$log_file" 2>/dev/null || true
         else
             frame=$(( (frame + 1) % 4 ))
             case "$frame" in
@@ -171,29 +190,28 @@ run_quiet_with_progress() {
         fi
         sleep 1
     done
-    wait "$pid"
+    wait "$pid" || rc=$?
     printf '\r%-80s\r' ""
+    return "$rc"
 }
 
 # ==============================================================================
 # UTILITY FUNCTIONS
 # ==============================================================================
 
-# Check if a command is installed
 is_installed() {
     command -v "$1" &>/dev/null
 }
 
-# Check if a package is installed via pacman
 is_pkg_installed() {
     pacman -Qi "$1" >/dev/null 2>&1
 }
 
-# Get official repository for a package
+# Get official repository for a package (community was merged into extra in Arch Linux)
 get_official_repo() {
     local pkg="$1"
     local repo
-    for repo in core extra community multilib; do
+    for repo in core extra multilib; do
         if pacman -Si "${repo}/$pkg" >/dev/null 2>&1; then
             echo "$repo"
             return 0
@@ -202,19 +220,35 @@ get_official_repo() {
     return 1
 }
 
-# Check if package is in Chaotic AUR
 is_chaotic_pkg() {
     pacman -Si "chaotic-aur/$1" >/dev/null 2>&1
 }
 
-# Stop script with error message
+resolve_dns_servers() {
+    local provider="${1:-cloudflare}"
+    case "${provider,,}" in
+        none|"")
+            DNS_SERVERS=""
+            ;;
+        *)
+            if [[ -n "${DNS_PROVIDERS[${provider,,}]:-}" ]]; then
+                DNS_SERVERS="${DNS_PROVIDERS[${provider,,}]}"
+            else
+                log_warn "Provedor DNS desconhecido '$provider'; mantendo vazio."
+                DNS_SERVERS=""
+                return 1
+            fi
+            ;;
+    esac
+    return 0
+}
+
 die() {
     log_error "ERRO CRÍTICO: $1"
     log_error "Script interrompido."
     exit "${2:-1}"
 }
 
-# Alias for Portuguese compatibility
 parar_com_erro() {
     die "$1" "${2:-1}"
 }
@@ -223,77 +257,85 @@ parar_com_erro() {
 # INPUT VALIDATION
 # ==============================================================================
 
-# Prompt for choice with validation
 prompt_choice() {
     local prompt="$1"
     local default="$2"
-    local valid_options="${3:-}"  # Optional: regex pattern like "a|b|c"
+    local valid_options="${3:-}"
     local assume_yes="${ASSUME_YES:-false}"
     local choice
-    
+
     if [[ "$assume_yes" == true ]]; then
         echo "$default"
         return 0
     fi
-    
+
     while true; do
         read -r -p "$prompt [$default]: " choice
         choice="${choice:-$default}"
-        
-        # If no validation pattern, accept anything
+
         if [[ -z "$valid_options" ]]; then
             echo "$choice"
             return 0
         fi
-        
-        # Validate against pattern
+
         if [[ "${choice,,}" =~ ^($valid_options)$ ]]; then
             echo "$choice"
             return 0
         fi
-        
+
         echo -e "${YELLOW}Opção inválida. Escolha entre: ${valid_options/|/, }${NC}" >&2
     done
 }
 
-# Prompt for yes/no
+# Prompt for yes/no; accepts s/sim/y/yes (case-insensitive), echoes y or n
 prompt_yes_no() {
     local prompt="$1"
     local default="${2:-n}"
     local assume_yes="${ASSUME_YES:-false}"
-    
+
     if [[ "$assume_yes" == true ]]; then
         echo "y"
         return 0
     fi
-    
+
     local choice
-    read -r -p "$prompt [$default]: " choice
+    read -r -p "$prompt (s/n) [$default]: " choice
     choice="${choice:-$default}"
-    
-    [[ "${choice,,}" =~ ^(y|yes|s|sim)$ ]] && echo "y" || echo "n"
+
+    if [[ "${choice,,}" =~ ^(y|yes|s|sim)$ ]]; then
+        echo "y"
+    else
+        echo "n"
+    fi
 }
 
-# ==============================================================================
 # ==============================================================================
 # SYSTEM CHECKS
 # ==============================================================================
 
-# Check internet connectivity
+# Check internet connectivity via HTTPS first (handles ICMP-blocked networks), fallback to ping
 check_internet() {
-    if ! ping -c 1 -W 3 8.8.8.8 &>/dev/null && ! ping -c 1 -W 3 1.1.1.1 &>/dev/null; then
-        die "Sem conexão com internet. Verifique sua conexão de rede."
+    if is_installed curl; then
+        if curl -fsSI --connect-timeout 5 --max-time 8 https://archlinux.org >/dev/null 2>&1; then
+            return 0
+        fi
     fi
+
+    if is_installed ping; then
+        if ping -c 1 -W 3 1.1.1.1 &>/dev/null || ping -c 1 -W 3 8.8.8.8 &>/dev/null; then
+            return 0
+        fi
+    fi
+
+    die "Sem conexão com internet. Verifique sua conexão de rede."
 }
 
-# Check available disk space
 check_disk_space() {
     local path="${1:-$HOME}"
-    local required_kb="${2:-$((3 * 1024 * 1024))}"  # Default: 3GB in KB
+    local required_kb="${2:-$((3 * 1024 * 1024))}"
     local available
-    
+
     available=$(df "$path" 2>/dev/null | tail -1 | awk '{print $4}') || available=0
-    
     if [[ -z "$available" || "$available" -lt "$required_kb" ]]; then
         local available_human
         available_human=$(numfmt --to=iec-i --suffix=B $((available * 1024)) 2>/dev/null || echo "${available}KB")
@@ -303,41 +345,73 @@ check_disk_space() {
     return 0
 }
 
-# Check if running as root
 check_not_root() {
     if [[ $EUID -eq 0 ]]; then
-        die "Não execute como root. O script pedirá a senha quando necessário."
+        die "Não execute como root. Use ./wellarch.sh (o script pedirá a senha quando necessário)."
     fi
 }
 
-# Check if running on Arch Linux
 check_arch_linux() {
-    if ! grep -qi "arch" /etc/os-release 2>/dev/null; then
-        die "Este script foi feito para Arch Linux."
+    if [[ ! -r /etc/os-release ]]; then
+        die "Não foi possível identificar a distribuição (/etc/os-release ausente)."
     fi
+
+    local os_id="" os_id_like=""
+    os_id=$(grep -E '^ID=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]')
+    os_id_like=$(grep -E '^ID_LIKE=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]')
+
+    if [[ "$os_id" == "arch" ]]; then
+        return 0
+    fi
+
+    if [[ "$os_id" == "manjaro" ]]; then
+        die "Manjaro não é suportado pelo WELLARCH (utiliza repositórios e Pamac próprios)."
+    fi
+
+    if [[ "$os_id_like" == *"arch"* || "$os_id" =~ ^(endeavouros|cachyos|garuda)$ ]]; then
+        log_warn "Derivado de Arch detectado (ID=$os_id). Chaotic-AUR e pacotes podem se comportar de forma diferente."
+        if [[ "${ASSUME_YES:-false}" != true ]]; then
+            local ans
+            ans=$(prompt_yes_no "Deseja continuar mesmo assim?" "n")
+            if [[ "$ans" != "y" ]]; then
+                log_info "Operação cancelada."
+                exit 0
+            fi
+        fi
+        return 0
+    fi
+
+    die "Este script foi feito para Arch Linux (detectado: ${os_id:-desconhecido})."
 }
 
-# Validate sudo access
 check_sudo() {
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_info "(dry-run) pulando validação de permissões sudo."
+        return 0
+    fi
     log_info "🔑 Validando permissões sudo..."
     if ! sudo -v; then
         die "Acesso sudo recusado. Você precisa de privilégios sudo."
     fi
 }
 
-# Check required dependencies
 check_dependencies() {
     local required_cmds=(
-        pacman sudo grep awk df ping tee mkdir rm cp sed mktemp getent
+        pacman sudo grep awk df tee mkdir rm cp sed mktemp getent
     )
     local missing=()
-    
+    local cmd
+
     for cmd in "${required_cmds[@]}"; do
         if ! is_installed "$cmd"; then
             missing+=("$cmd")
         fi
     done
-    
+
+    if ! is_installed curl && ! is_installed ping; then
+        missing+=("curl|ping")
+    fi
+
     if [[ ${#missing[@]} -gt 0 ]]; then
         die "Dependências ausentes: ${missing[*]}. Instale os pacotes necessários."
     fi
@@ -347,10 +421,9 @@ check_dependencies() {
 # CONFIGURATION FILE SUPPORT
 # ==============================================================================
 
-# Load configuration from file
 load_config() {
     local config_file="${1:-$WELLARCH_CONFIG_FILE}"
-    
+
     if [[ -f "$config_file" ]]; then
         log_info "📄 Carregando configuração de $config_file"
         # shellcheck source=/dev/null
@@ -360,49 +433,58 @@ load_config() {
     return 1
 }
 
-# Save current configuration to file
 save_config() {
     local config_file="${1:-$WELLARCH_CONFIG_FILE}"
-    
     mkdir -p "$(dirname "$config_file")"
-    
+
+    local apps_serialized=""
+    if declare -p SELECTED_APPS >/dev/null 2>&1 && [[ ${#SELECTED_APPS[@]} -gt 0 ]]; then
+        local app
+        for app in "${SELECTED_APPS[@]}"; do
+            apps_serialized+="\"${app}\" "
+        done
+        apps_serialized="${apps_serialized% }"
+    fi
+
     cat > "$config_file" << EOF
-# WELLARCH Configuration File
+# WELLARCH Configuration File (v${WELLARCH_VERSION})
 # Generated on $(date '+%Y-%m-%d %H:%M:%S')
 
 # AUR Helper: paru or yay
 AUR_HELPER="${AUR_HELPER:-paru}"
 
-# Pamac Package: pamac-all or pamac-aur
-PAMAC_PKG="${PAMAC_PKG:-pamac-all}"
+# Shelly Package from AUR (default: shelly-bin)
+SHELLY_PKG="${SHELLY_PKG:-shelly-bin}"
 
-# Shelly Package from AUR
-SHELLY_PKG="${SHELLY_PKG:-shelly}"
+# Pamac Package (optional): pamac-all or pamac-aur
+PAMAC_PKG="${PAMAC_PKG:-pamac-all}"
 
 # DNS Provider: cloudflare, quad9, google, adguard, or none
 DNS_PROVIDER="${DNS_PROVIDER:-cloudflare}"
+
+# Selected Flatpak app IDs
+SELECTED_APPS=(${apps_serialized})
 
 # Skip flags (true/false)
 SKIP_UPDATE="${SKIP_UPDATE:-false}"
 SKIP_MIRRORS="${SKIP_MIRRORS:-false}"
 SKIP_CHAOTIC="${SKIP_CHAOTIC:-false}"
 SKIP_FLATPAK="${SKIP_FLATPAK:-false}"
-SKIP_PAMAC="${SKIP_PAMAC:-false}"
 SKIP_SHELLY="${SKIP_SHELLY:-false}"
+SKIP_PAMAC="${SKIP_PAMAC:-true}"
 SKIP_EXTRAS="${SKIP_EXTRAS:-false}"
-SKIP_DNS="${SKIP_DNS:-false}"
 SKIP_LINUXTOYS="${SKIP_LINUXTOYS:-false}"
+SKIP_DNS="${SKIP_DNS:-false}"
+SKIP_SHELL="${SKIP_SHELL:-false}"
 SKIP_CLEANUP="${SKIP_CLEANUP:-false}"
-# Restart system after installation
-RESTART_SYSTEM="${RESTART_SYSTEM:-false}"
+SKIP_GPU="${SKIP_GPU:-false}"
 
-# Force resolv.conf lock
+# Other options
 FORCE_RESOLV_LOCK="${FORCE_RESOLV_LOCK:-false}"
-
-# Skip resolv.conf modifications
 SKIP_RESOLV_CONF="${SKIP_RESOLV_CONF:-false}"
+RESTART_SYSTEM="${RESTART_SYSTEM:-false}"
 EOF
-    
+
     log_success "Configuração salva em $config_file"
 }
 
@@ -411,17 +493,21 @@ EOF
 # ==============================================================================
 
 declare -a BACKUP_FILES=()
-
-# Array with temporary directories created during runtime. Tests and scripts
-# append to this array and call `cleanup_temp_dirs` to remove them.
 declare -a TMP_DIRS=()
 
 backup_file() {
     local src="$1"
     local bak="${2:-${src}.wellarch.bak}"
-    
+
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) backup ${src} -> ${bak}"
+        return 0
+    fi
+
     if [[ -f "$src" && ! -f "$bak" ]]; then
-        if [[ $EUID -eq 0 ]]; then
+        local bak_dir
+        bak_dir="$(dirname "$bak")"
+        if [[ $EUID -eq 0 || -w "$bak_dir" ]]; then
             cp "$src" "$bak" || return 1
         else
             sudo cp "$src" "$bak" || return 1
@@ -435,14 +521,15 @@ restore_backups() {
     if [[ ${#BACKUP_FILES[@]} -eq 0 ]]; then
         return 0
     fi
-    
+
     log_warn "Restaurando backups críticos..."
-    local pair src bak
+    local pair src bak src_dir
     for pair in "${BACKUP_FILES[@]}"; do
         src="${pair%%|*}"
         bak="${pair##*|}"
         if [[ -f "$bak" ]]; then
-            if [[ $EUID -eq 0 ]]; then
+            src_dir="$(dirname "$src")"
+            if [[ $EUID -eq 0 || ( -w "$src_dir" && ( ! -e "$src" || -w "$src" ) ) ]]; then
                 cp "$bak" "$src" || true
             else
                 sudo cp "$bak" "$src" || true
@@ -450,11 +537,12 @@ restore_backups() {
             log_info "Restaurado: $src"
         fi
     done
+    BACKUP_FILES=()
 }
 
-# ===========================================================================
+# ==============================================================================
 # TEMPORARY DIRECTORY MANAGEMENT
-# ===========================================================================
+# ==============================================================================
 
 create_temp_dir() {
     local tmpdir
@@ -482,7 +570,7 @@ SUDO_KEEPALIVE_PID=""
 
 start_sudo_keepalive() {
     [[ -n "$SUDO_KEEPALIVE_PID" ]] && return 0
-    
+
     (
         while true; do
             sudo -v 2>/dev/null || break
@@ -508,7 +596,6 @@ cleanup_handler() {
     cleanup_temp_dirs
 }
 
-# Setup trap (call this in main scripts)
 setup_cleanup_trap() {
     trap cleanup_handler EXIT INT TERM
 }
@@ -517,7 +604,24 @@ setup_cleanup_trap() {
 # COMMAND EXECUTION HELPERS
 # ==============================================================================
 
-# Run command with retry
+try_cmd() {
+    local log_file="${LOGFILE:-$WELLARCH_LOG_FILE}"
+    mkdir -p "$(dirname "$log_file")"
+
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) $*"
+        return 0
+    fi
+
+    log_to_file "CMD: $*"
+    if [[ "${VERBOSE:-false}" == true ]]; then
+        "$@" 2>&1 | tee -a "$log_file"
+        return "${PIPESTATUS[0]}"
+    else
+        "$@" >>"$log_file" 2>&1
+    fi
+}
+
 run_with_retry() {
     local label="$1"
     shift
@@ -525,47 +629,62 @@ run_with_retry() {
     local backoff="${DOWNLOAD_BACKOFF:-3}"
     local timeout="${DOWNLOAD_TIMEOUT:-300}"
     local attempt=1
-    
+
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) [$label] $*"
+        return 0
+    fi
+
+    if [[ -z "$max_retries" || "$max_retries" -lt 1 ]]; then
+        max_retries=1
+    fi
+
     while true; do
         if [[ "$timeout" -gt 0 ]] && is_installed timeout; then
-            if timeout "$timeout" "$@" 2>&1; then
+            if try_cmd timeout "$timeout" "$@"; then
                 return 0
             fi
         else
-            if "$@" 2>&1; then
+            if try_cmd "$@"; then
                 return 0
             fi
         fi
-        
+
         if ((attempt >= max_retries)); then
             return 1
         fi
-        
-        log_warn "Tentativa ${attempt}/${max_retries} falhou. Aguardando ${backoff}s..."
+
+        log_warn "[$label] Tentativa ${attempt}/${max_retries} falhou. Aguardando ${backoff}s..."
         sleep "$backoff"
-        ((attempt++))
+        attempt=$((attempt + 1))
         backoff=$((backoff * 2))
     done
 }
 
-# Run command as sudo
+run_cmd() {
+    if ! try_cmd "$@"; then
+        parar_com_erro "Comando falhou: $*"
+    fi
+}
+
 sudo_run() {
     if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) sudo $*"
         return 0
     fi
 
     if [[ $EUID -eq 0 ]]; then
-        "$@"
+        try_cmd "$@"
     else
-        sudo "$@"
+        try_cmd sudo "$@"
     fi
 }
 
-# Run command as sudo with retry
 sudo_run_retry() {
     local label="$1"
     shift
     if [[ "${DRY_RUN:-false}" == true ]]; then
+        log_to_file "(dry-run) [$label] sudo $*"
         return 0
     fi
 
@@ -581,13 +700,18 @@ sudo_run_retry() {
 # ==============================================================================
 
 CURRENT_STEP=0
-TOTAL_STEPS=15
+TOTAL_STEPS=13
 
 show_progress() {
     local step_name="$1"
-    ((CURRENT_STEP++))
+    CURRENT_STEP=$((CURRENT_STEP + 1))
     local bar_width=30
     local completed=$((CURRENT_STEP * bar_width / TOTAL_STEPS))
+    if ((completed > bar_width)); then
+        completed=$bar_width
+    elif ((completed < 0)); then
+        completed=0
+    fi
     local remaining=$((bar_width - completed))
     local bar=""
     local empty=""
@@ -608,14 +732,17 @@ set_total_steps() {
     TOTAL_STEPS="$1"
 }
 
+# ==============================================================================
+# HARDWARE DETECTION
+# ==============================================================================
+
 # Detecta GPU presente no sistema. Retorna: intel|nvidia|amd|none|unknown
 detect_gpu() {
-    # Prefer lspci quando disponível
     local out=""
     if command -v lspci >/dev/null 2>&1; then
-        out=$(lspci -nnk 2>/dev/null | tr '[:upper:]' '[:lower:]')
+        out=$(lspci -nnk 2>/dev/null | grep -iE 'vga|3d|display' | tr '[:upper:]' '[:lower:]' || true)
     elif command -v lshw >/dev/null 2>&1; then
-        out=$(lshw -C display 2>/dev/null | tr '[:upper:]' '[:lower:]')
+        out=$(lshw -C display 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)
     else
         echo "unknown"
         return 0
@@ -634,7 +761,6 @@ detect_gpu() {
         return 0
     fi
 
-    # No VGA/3D device found
     if [[ -z "$out" ]]; then
         echo "none"
     else
@@ -642,10 +768,6 @@ detect_gpu() {
     fi
 }
 
-# Detecta se a CPU é Intel (útil para recomendar pacotes como intel-ucode)
 is_intel_cpu() {
-    if grep -qi "GenuineIntel" /proc/cpuinfo 2>/dev/null; then
-        return 0
-    fi
-    return 1
+    grep -qi "GenuineIntel" /proc/cpuinfo 2>/dev/null
 }

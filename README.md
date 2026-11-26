@@ -2,372 +2,131 @@
 
 Automação, pós-instalação e otimização para Arch Linux.
 
-O **WELLARCH** é um script de shell robusto projetado para transformar uma instalação base do Arch Linux em um sistema pronto para uso em produção, com foco em performance, segurança e facilidade de gerenciamento.
+O **WELLARCH** é um script de shell modular projetado para transformar uma instalação base do Arch Linux em um sistema pronto para uso diário, com foco em estabilidade, compatibilidade com o Arch atual, segurança e facilidade de reversão.
 
 ---
 
-## ✨ Novidades da v15.1.0
+## ✨ Novidades da v16.0.0
 
-- **Biblioteca Compartilhada:** Novo `lib/common.sh` com funções reutilizáveis e constantes
-- **Arquivo de Configuração:** Suporte a arquivo de configuração (`--config` e `--save-config`)
-- **Flag --uninstall:** Desinstalar diretamente via `./wellarch.sh --uninstall`
-- **Verificação de Bash:** Valida versão mínima do Bash (4.0+)
-- **Boot preservado:** O instalador não altera configurações do boot.
-- **Exit Code Correto:** Retorna código 1 quando há falhas
-- **Testes Automatizados:** Suite de testes em `tests/test_functions.sh`
-- **Makefile Melhorado:** Novos targets: `test`, `help`, `dry-run`
-- **CONTRIBUTING.md:** Guia completo para contribuidores
-- **Validação de Entrada:** Menus com validação de opções
-
-### Novidades da v15.0.0
-
-- **Skip Flags:** 10 novas flags para pular etapas específicas (veja abaixo)
-- **Indicadores de Progresso:** Exibe passo atual e total durante execução
-- **Mais Opções de DNS:** Agora com suporte a Google (8.8.8.8) e AdGuard
-- **Atualização do Sistema:** Nova etapa para atualizar pacotes antes de instalar
-- **Resumo de Configuração:** Exibe um sumário das opções antes de executar
-- **Novas Flags de Controle:** `--log-level`, `--download-timeout`, `--download-retries`, `--non-interactive`, `--post-check`
-- **DNS Mais Seguro:** opção `--skip-resolv-conf` para evitar sobrescrever `/etc/resolv.conf` (útil com systemd-resolved)
-- **Downloads Mais Resilientes:** tentativas e timeouts configuráveis para pacman/flatpak/curl
-- **Resumo de Etapas Puladas:** relatório final mostra quais etapas foram ignoradas
-- **Backups/Restore Automático:** backups críticos e restauração em caso de erro fatal
-- **Cronômetro:** Mostra tempo total de execução ao final
-- **Notificação Desktop:** Alerta via notify-send quando a instalação termina
-- **Versionamento Semântico:** Adotado formato MAJOR.MINOR.PATCH
+- **Shelly como padrão (`shelly-bin`):** Substitui o Pamac como gerenciador padrão, evitando quebras recorrentes ligadas a atualizações do `pacman` / `libalpm`.
+- **Pamac opcional:** Mantido como opção no menu (`SKIP_PAMAC=true` por padrão) e não-fatal caso falhe ao compilar.
+- **LinuxToys via AUR:** Instalado por pacote AUR (`linuxtoys-bin` / `linuxtoys`) sem depender de checksum fixo em script remoto mutável.
+- **DNS moderno para Arch Linux:** Detecta `systemd-resolved` ativo e configura drop-in (`/etc/systemd/resolved.conf.d/99-wellarch-dns.conf`) + `dns=systemd-resolved` no NetworkManager; quando inativo, aplica `nmcli` corretamente (separado por vírgula apenas em interfaces `ethernet`/`wifi`).
+- **Correções críticas de execução:**
+  - `cleanup()` não restaura mais backups quando o script termina com sucesso (`exit 0`).
+  - `--dry-run` não cria backups nem grava itens no manifesto de instalação.
+  - `--config` funciona de ponta a ponta com `--yes`, salvando também `SHELLY_PKG`, `SKIP_SHELLY`, `SKIP_PAMAC`, `SKIP_SHELL`, `SKIP_GPU` e `SELECTED_APPS`.
+  - Flags desconhecidas agora falham com erro explícito em vez de executar o script silenciosamente.
+  - Removida consulta ao repositório extinto `community` (apenas `core`, `extra` e `multilib`).
+  - Corrigida detecção de Flatpaks instalados (`--columns=application`) e ID oficial do Vesktop (`dev.vencord.Vesktop`).
+  - Limpeza de cache do AUR não remove órfãos sem permissão nem apaga o cache do `pacman` mantido pelo `paccache`.
+  - Nova flag `--skip-shell` e suporte efetivo para `--skip-gpu`.
+  - Prompts unificados aceitando `s`/`sim`/`y`/`yes`.
 
 ---
 
 ## Funcionalidades
 
-- **AUR Helper:** Escolha entre Paru ou Yay (Instalação via Chaotic-AUR ou fallback binário do AUR).
-- **Chaotic AUR:** Integração automática do repositório Chaotic AUR para instalações mais rápidas e helpers pré-compilados (quando disponível, tem prioridade sobre AUR).
-- **Pamac:** Escolha entre Pamac-all (GUI completa) ou Pamac-aur (CLI).
-- **Shelly:** Opção de instalação via AUR, além do Pamac.
-- **Configuração de DNS:** Escolha entre Cloudflare, Quad9, Google ou AdGuard via NetworkManager.
-- **Flatpak & Flathub:** Configuração completa do ambiente Flatpak e repositório Flathub.
-- **Apps e Temas Essenciais:** Instala cursor Fluent, GDM Settings, GNOME Themes Extra e Visual Studio Code.
-- **Configuração do Shell:** Configura Oh My Zsh com o tema duellj, sem alterar ícones do sistema.
-- **LinuxToys:** Integração com ferramentas essenciais (download seguro com confirmação).
-- **Atualização do Sistema:** Atualiza todos os pacotes com `pacman -Syu` antes de instalar novos.
-- **Limpeza do Sistema:**
-  - Remoção de pacotes órfãos com confirmação interativa.
-  - Limpeza de cache do Pacman e Paru (mantendo 2 versões para rollback).
-  - Remoção de runtimes Flatpak não utilizados.
-  - Rotação de logs do sistema.
+- **Reflector & Atualização:** Otimiza a `mirrorlist` antes de atualizar o sistema (`pacman -Syu`), com fallbacks automáticos caso mirrors do Brasil falhem.
+- **Chaotic-AUR & AUR Helper:** Configura o Chaotic-AUR (com fallback HKPS para chave GPG) e instala **Paru** ou **Yay** (`-bin` via AUR quando necessário).
+- **Shelly (padrão) e Pamac (opcional):** Instala o **Shelly** (`shelly-bin`) por padrão e oferece **Pamac** (`pamac-all` ou `pamac-aur`) opcionalmente.
+- **Flatpak & Flathub:** Configura Flathub e instala aplicativos selecionados (ZapZap, Telegram, Vesktop, Easy Effects, Ignition, Brave, AdwSteamGtk, GNOME Extension Manager).
+- **Apps, Temas e LinuxToys:** Instala cursor Fluent (`fluent-cursor-theme-git`), GNOME Themes Extra, GDM Settings (quando `gdm` está presente), Visual Studio Code (`visual-studio-code-bin`) e LinuxToys (`linuxtoys-bin`).
+- **DNS:** Configura Cloudflare, Quad9, Google ou AdGuard via `systemd-resolved` ou `NetworkManager`.
+- **Shell (Zsh + Oh My Zsh):** Instala e define Zsh como shell padrão, aplica o tema `duellj` e configura o GNOME Terminal se instalado.
+- **Limpeza Segura:** Mantém as 2 últimas versões no cache do `pacman` (`paccache -rk 2`), pergunta antes de remover órfãos, limpa cache AUR (`--aur`), runtimes Flatpak não utilizados e logs do `journald`.
 
 ---
 
 ## Instalação
 
-### Opção 1: Instalação Rápida (Recomendado)
-
-Abra o terminal e execute:
+### Opção 1: Instalação Rápida (via curl)
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash
 ```
 
-Esta é a forma mais simples e segura. O script:
-- Valida sua conexão com a internet
-- Baixa a versão mais recente do GitHub
-- Executa imediatamente sem necessidade de clonar o repositório
- 
-Observação de integridade: depois do bootstrap inicial, o instalador baixa o WELLARCH de um commit fixo. Os instaladores externos de Oh My Zsh e LinuxToys também usam referências fixas e SHA-256; se a verificação falhar ou não estiver configurada, a execução é recusada.
-
-Para ativar a verificação GPG automática, publique a chave pública ASCII-armored em um caminho raw do GitHub (ex.: `pubkey.asc`) e exporte a variável `GPG_PUBKEY_URL` antes de executar o instalador. Exemplo:
+Com argumentos:
 
 ```bash
-export GPG_PUBKEY_URL="https://raw.githubusercontent.com/well-santos/WELLARCH/main/pubkey.asc"
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash
+curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --yes --verbose
+curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --dry-run --yes
 ```
-
-Como criar e publicar a assinatura e a chave pública:
-
-1. Gere uma chave GPG (se ainda não tiver):
-
-```bash
-gpg --full-generate-key
-```
-
-2. Crie uma assinatura destacada para `wellarch.sh`:
-
-```bash
-gpg --armor --output wellarch.sh.sig --detach-sig wellarch.sh
-```
-
-3. Exporte sua chave pública e adicione ao repositório (ex.: `pubkey.asc`):
-
-```bash
-gpg --armor --output pubkey.asc --export <KEY_ID>
-```
-
-4. Faça upload de `wellarch.sh.sig` e `pubkey.asc` para o repositório (branch `main`) para que o instalador possa acessá-los via `raw.githubusercontent.com`.
 
 ### Opção 2: Instalação via Git
-
-Se preferir clonar o repositório:
 
 ```bash
 git clone https://github.com/well-santos/WELLARCH.git && cd WELLARCH && chmod +x wellarch.sh && ./wellarch.sh
 ```
 
-### Opção 3: Instalação com Argumentos (Curl)
+---
 
-Se desejar passar argumentos ao script:
+## Pré-Requisitos
 
-```bash
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --yes --verbose
-```
-
-Ou para teste seguro:
-
-```bash
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --dry-run --yes
-```
+- Arch Linux (derivados baseados em Arch exibem aviso com confirmação; Manjaro não é suportado)
+- Acesso `sudo` (execute como usuário comum, nunca como `root`)
+- Conexão com a internet (validada via HTTPS com fallback ICMP)
+- ~3 GB de espaço livre recomendados
 
 ---
 
-## Uso
-
-### Instalador Automático (install.sh)
-
-O script `install.sh` é um wrapper que:
-- ✅ Valida a disponibilidade do `curl`
-- ✅ Verifica conectividade com a internet
-- ✅ Baixa a versão mais recente do WELLARCH
-- ✅ Baixa o script de desinstalação para `~/.local/bin/wellarch-remove.sh`
-- ✅ Executa o script principal com todos os argumentos passados
-
-**Uso direto:**
-```bash
-bash install.sh [OPÇÕES]
-bash install.sh --yes
-bash install.sh --dry-run --verbose
-```
-
-### Menu Interativo de Configuração
-
-Antes da execução, o script apresenta um **menu interativo** com 5 perguntas:
-
-**1. AUR Helper (Gerenciador de AUR):**
-- **a) Paru** (padrão) - Mais rápido e moderno, recomendado
-- **b) Yay** - Alternativa tradicional
-
-**2. Gerenciador de Pacotes (Pamac):**
-- **a) Pamac-all** (padrão) - Interface gráfica completa com suporte a Flatpak e AUR
-- **b) Pamac-aur** - Interface de linha de comando apenas para AUR
-
-**3. Provedor de DNS:**
-- **a) Cloudflare** (padrão) - DNS 1.1.1.1, foco em privacidade
-- **b) Quad9** - DNS 9.9.9.9, foco em segurança
-- **c) Google** - DNS 8.8.8.8, alta disponibilidade
-- **d) AdGuard** - DNS 94.140.14.14, bloqueio de anúncios
-- **e) Manter padrão** - Não fazer alterações de DNS
-
-**4. Aplicativos Flatpak:**
-Escolha quais apps deseja instalar:
-- ZapZap (WhatsApp)
-- Telegram
-- Vesktop
-- Easy Effects
-- Ignition
-- Brave Browser
-- AdwSteamGtk
-- GNOME Extension Manager
-
-**5. Reinício do Sistema:**
-Escolha se o sistema deve reiniciar automaticamente após a execução.
-
-Você pode aceitar os padrões pressionando Enter, ou escolher suas preferências.
-
-### Verificação de Pré-Requisitos
-
-Antes de iniciar, o script valida:
-- ✅ Você está em um sistema Arch Linux
-- ✅ Tem acesso a `sudo` (sem necessidade de ser root)
-- ✅ Conectividade com a internet (tenta ping em 8.8.8.8 e 1.1.1.1)
-- ✅ Espaço em disco disponível (avisa se menos de 3GB, permite continuar)
-- ✅ Verifica dependências básicas (pacman, sudo, grep, awk, df, ping, numfmt, tee, etc.)
-- ✅ Cria backup automático de arquivos críticos (ex.: `/etc/pacman.conf`, mirrorlist, `resolv.conf` quando aplicável)
-
-**Requisitos de Sistema:**
-- Arch Linux atualizado (com pacman funcional)
-- Acesso sudo (sem senha)
-- curl (para usar via instalador)
-- ~3GB de espaço livre (para Flatpaks e compilações)
-
-### Argumentos de Linha de Comando
-
-O script também suporta argumentos para maior controle e segurança:
-
-```bash
-./wellarch.sh [--dry-run] [--yes] [--log-level] [--download-timeout] [--download-retries] [--non-interactive] [--post-check] [--force-resolv-lock] [--skip-resolv-conf] [--skip-*] [--help]
-```
-
-### Flags Disponíveis
+## Flags Disponíveis
 
 | Flag | Descrição |
 |------|-----------|
-| `--dry-run` | Simula a execução sem fazer alterações destrutivas no sistema. Ideal para testes e validação. |
-| `--yes`, `-y` | Assume "sim" automaticamente para todos os prompts interativos (sem perguntar). |
-| `--config ARQUIVO` | Carrega configurações de um arquivo. Exemplo: `--config ~/.config/wellarch/config` |
-| `--save-config` | Salva as configurações atuais para arquivo após execução. |
-| `--uninstall` | Executa o script de desinstalação para remover alterações do WELLARCH. |
-| `--force-resolv-lock` | **Ativa** o travamento de `/etc/resolv.conf` com `chattr +i`. ⚠️ Use com cuidado — pode dificultar alterações futuras. |
-| `--skip-resolv-conf` | Não sobrescreve `/etc/resolv.conf` (recomendado quando `systemd-resolved` está ativo). |
-| `--log-level` | Define nível de log: `debug`, `info`, `warn`, `error`. |
-| `--download-timeout` | Timeout de downloads em segundos (0 desativa). |
-| `--download-retries` | Número de tentativas para downloads. |
-| `--non-interactive` | Evita prompts (use em conjunto com `--yes`). |
-| `--post-check` | Executa verificação pós-instalação. |
-| `--skip-update` | Pula a etapa de atualização do sistema (pacman -Syu). |
-| `--skip-mirrors` | Pula a otimização de mirrors com reflector. |
-| `--skip-chaotic` | Pula a instalação do repositório Chaotic AUR. |
-| `--skip-flatpak` | Pula a instalação do Flatpak e aplicativos Flathub. |
-| `--skip-pamac` | Pula a instalação do Pamac (gerenciador de pacotes gráfico). |
-| `--skip-shelly` | Pula a instalação do Shelly. |
-| `--skip-extras` | Pula a instalação de apps e temas essenciais. |
-| `--skip-dns` | Pula a configuração de DNS. |
-| `--skip-linuxtoys` | Pula a instalação do LinuxToys. |
-| `--skip-cleanup` | Pula a limpeza final do sistema. |
-| `--skip-gpu` | Pula etapas relacionadas a drivers de GPU dedicados (NVIDIA/AMD). Útil para notebooks com GPU integrada Intel. |
-| `--verbose` | Exibe saída detalhada durante a execução. |
-| `--version` | Exibe a versão do script. |
-| `--help`, `-h` | Exibe a mensagem de ajuda e sai. |
-
-### Exemplos de Uso
-
-#### Via Curl (Recomendado)
-
-```bash
-# Instalação rápida com valores padrão (interativo)
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash
-
-# Instalação automática sem prompts
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --yes
-
-# Teste seguro (simula sem fazer mudanças)
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --dry-run --yes
-
-# Pular etapas específicas
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --skip-flatpak --skip-pamac
-
-# Com modo verbose para debug
-curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash -s -- --verbose
-```
-
-#### Via Arquivo Local
-
-```bash
-# Simular sem fazer mudanças
-./wellarch.sh --dry-run
-
-# Execução automática (sem prompts, aceita padrões)
-./wellarch.sh --yes
-
-# Ativar travamento do resolv.conf
-./wellarch.sh --force-resolv-lock
-
-# Pular várias etapas
-./wellarch.sh --skip-update --skip-mirrors --skip-cleanup
-
-# Combinar flags
-./wellarch.sh --dry-run --yes --skip-flatpak
-```
-
----
-
-## Relatório de Instalação
-
-Ao final da execução, o script mostra um **relatório detalhado** com:
-- ⏱️ **Tempo total** de execução
-- Configurações selecionadas (AUR Helper, Pamac, DNS)
-- Etapas puladas (se houver)
-- Lista de pacotes instalados
-- Lista de aplicativos Flatpak instalados
-- Itens que falharam (se houver)
-- Localização do log completo
-- 🔔 **Notificação desktop** via notify-send (se disponível)
-
----
-
-## Melhorias de Segurança
-
-O script foi desenvolvido com as seguintes práticas:
-
-- **Execução rigorosa** com `set -euo pipefail` para falhar rapidamente em erros críticos
-- **Limpeza automática** de diretórios temporários mesmo em caso de erro ou interrupção
-- **Logging completo** registrado em `~/.cache/wellarch/wellarch.log`
-- **Download seguro** de ferramentas em diretório temporário com confirmação antes de execução
-- **Retries e timeouts** configuráveis para downloads críticos
-- **Instalação segura** compilando diretamente da fonte para AUR helpers
-- **Backup automático** de arquivos críticos e **restauração em erro fatal**
-- **Validação de internet** antes de fazer downloads
-- **Verificação de espaço em disco** antes de instalar pacotes pesados
-- **Confirmações interativas** para operações destrutivas
-- **Validação de distribuição** e permissões antes de prosseguir
+| `--dry-run` | Simula a execução sem fazer alterações no sistema ou no manifesto |
+| `--yes`, `-y` | Assume respostas padrão/sim para todos os prompts interativos |
+| `--config ARQUIVO` | Carrega configurações de um arquivo |
+| `--save-config` | Salva as configurações atuais para arquivo |
+| `--uninstall` | Executa o script de desinstalação (`wellarch-remove.sh`) |
+| `--force-resolv-lock` | Trava `/etc/resolv.conf` com `chattr +i` (apenas sem `systemd-resolved`) |
+| `--skip-resolv-conf` | Não sobrescreve `/etc/resolv.conf` |
+| `--log-level NIVEL` | Define nível de log: `debug`, `info`, `warn`, `error` |
+| `--download-timeout SEG` | Timeout de downloads em segundos (`0` desativa) |
+| `--download-retries N` | Número de tentativas para downloads |
+| `--non-interactive` | Evita prompts (use com `--yes`) |
+| `--post-check` | Executa verificação pós-instalação |
+| `--skip-mirrors` | Pula otimização de mirrors (`reflector`) |
+| `--skip-update` | Pula atualização do sistema (`pacman -Syu`) |
+| `--skip-chaotic` | Pula configuração do Chaotic AUR |
+| `--skip-flatpak` | Pula instalação de Flatpak e apps |
+| `--skip-shelly` | Pula instalação do Shelly |
+| `--skip-pamac` | Pula instalação do Pamac |
+| `--skip-extras` | Pula apps e temas essenciais |
+| `--skip-linuxtoys` | Pula instalação do LinuxToys |
+| `--skip-dns` | Pula configuração de DNS |
+| `--skip-shell` | Pula configuração do Zsh / Oh My Zsh |
+| `--skip-cleanup` | Pula limpeza do sistema |
+| `--skip-gpu` | Pula detecção de GPU e recomendação de `intel-ucode` |
+| `--verbose` | Exibe saída detalhada durante a execução |
+| `--version` | Exibe a versão do script |
+| `--help`, `-h` | Exibe a ajuda e sai |
 
 ---
 
 ## Desinstalação
 
-### Opção 1: Script de Desinstalação (se instalado via curl)
-
-Se o script de desinstalação foi baixado:
-
 ```bash
+./wellarch.sh --uninstall
+# ou diretamente:
+./wellarch-remove.sh
+# ou se instalado via install.sh:
 ~/.local/bin/wellarch-remove.sh
 ```
 
-### Opção 2: Desinstalação Manual
-
-Ou clone o repositório e execute:
-
-```bash
-git clone https://github.com/well-santos/WELLARCH.git && cd WELLARCH
-chmod +x wellarch-remove.sh
-./wellarch-remove.sh
-```
-
-Este script:
-- Remove o AUR Helper instalado (Paru ou Yay)
-- Remove o repositório Chaotic AUR
-- Remove Pamac
-- Remove Flatpak e todos os apps instalados
-- Remove configurações de DNS
-- Restaura `/etc/pacman.conf` do backup (se disponível)
-- Limpa marcadores de instalação
-
-### Desfazendo Manualmente
-
-Para remover o travamento do `/etc/resolv.conf` (caso tenha usado `--force-resolv-lock`):
-
-```bash
-sudo chattr -i /etc/resolv.conf
-```
-
-- **Não execute como root:** O script pede a senha do sudo conforme necessário.
-- **Use curl para facilidade:** `curl -sSL ... | bash` é o padrão da indústria.
-- **Git também funciona:** Se preferir clonar, a instalação clássica continua disponível.
-- **Pode levar tempo:** Dependendo de sua conexão, instalar o Paru e Flatpaks pode levar vários minutos.
-- **DNS é opcional:** A configuração de DNS usa Cloudflare por padrão, mas pode ser pulada.
-- **Backup antes de usar:** Recomendado fazer um snapshot/backup antes de rodar em um sistema importante.
-- **Teste com --dry-run primeiro:** Use `--dry-run` para simular sem fazer mudanças.
+O removedor desfaz apenas o que foi registrado no manifesto do WELLARCH (`~/.config/wellarch/installed-manifest`), incluindo AUR Helper, Chaotic-AUR, Shelly, Pamac, LinuxToys, extras, Flatpaks e configurações de DNS (`NetworkManager` e `systemd-resolved`).
 
 ---
 
-## Notas sobre hardware Intel (notebooks sem GPU dedicada)
+## Testes e Lint
 
-- O script detecta automaticamente o vendor da GPU (`intel`, `nvidia`, `amd` ou `none`).
-- Para notebooks Intel integrados, é recomendado instalar `intel-ucode` para microcódigo da CPU. O script pede confirmação interativa, ou instala automaticamente caso seja executado com `--yes`.
-- Caso queira pular etapas relacionadas a drivers dedicados (NVIDIA/AMD), use `--skip-gpu`.
-
-
-## 🤝 Contribuições
-
-Sugestões, bugs e pull requests são bem-vindos! Abra uma issue ou envie um PR.
+```bash
+make check   # shellcheck + shfmt + bash -n
+make test    # suíte de testes unitários e dry-run
+```
 
 ---
 
 **Desenvolvido para:** Wesley  
-**Versão:** v15.0.0 (Skip flags, indicadores de progresso, mais opções DNS, cronômetro)
+**Versão:** v16.0.0  
+**Licença:** GPLv3

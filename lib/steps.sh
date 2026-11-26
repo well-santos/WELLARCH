@@ -1,14 +1,14 @@
 #!/bin/bash
 # ==============================================================================
 # WELLARCH Step-Oriented Helpers
-# Provides stage-gated wrappers for major installation steps.
+# Provides stage-gated wrappers for installation steps.
 # ==============================================================================
 
 step_before() {
     local step_name="$1"
-    local gate_condition="$2"
+    shift
 
-    if [[ -n "$gate_condition" ]] && ! eval "$gate_condition" 2>/dev/null; then
+    if [[ $# -gt 0 ]] && ! "$@" 2>/dev/null; then
         echo -e "${AMARELO}⏭️  Pulando etapa: $step_name${NC}"
         return 1
     fi
@@ -27,9 +27,11 @@ step_should_skip() {
 step_warn_skip() {
     local step_name="$1"
     local flag_name="$2"
+    local cli_flag="${flag_name#SKIP_}"
+    cli_flag="--skip-${cli_flag,,}"
 
     if step_should_skip "$flag_name"; then
-        echo -e "${AMARELO}⏭️  Pulando ${step_name} (--${flag_name#SKIP_})${NC}"
+        echo -e "${AMARELO}⏭️  Pulando ${step_name} (${cli_flag})${NC}"
         return 0
     fi
 

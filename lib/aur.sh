@@ -1,35 +1,61 @@
 #!/bin/bash
 # ==============================================================================
 # WELLARCH AUR Module
-# Refactored AUR-related functions.
+# Chaotic-AUR and AUR Helper setup functions.
 # ==============================================================================
 
 wellarch_setup_chaotic_aur() {
-    if [[ "$SKIP_CHAOTIC" == true ]]; then
+    show_progress "Configuração do Chaotic AUR"
+
+    if [[ "${SKIP_CHAOTIC:-false}" == true ]]; then
         echo -e "${AMARELO}⏭️  Pulando Chaotic AUR (--skip-chaotic)${NC}"
         add_skipped_step "Configuração do Chaotic AUR"
         return 0
     fi
 
-    if grep -q "chaotic-aur" /etc/pacman.conf; then
+    if grep -q "chaotic-aur" /etc/pacman.conf 2>/dev/null; then
         echo "✅ Chaotic AUR já está configurado. Pulando."
         return 0
     fi
+
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        echo -e "${AMARELO}(dry-run) configuraria Chaotic AUR em /etc/pacman.conf${NC}"
+        return 0
+    fi
+
     echo "🌀 Configurando Chaotic AUR..."
     backup_file /etc/pacman.conf /etc/pacman.conf.bak
     echo "   📝 Backup de /etc/pacman.conf criado em /etc/pacman.conf.bak"
 
-    sudo_run pacman-key --recv-key 3056513887B78AEB --keyserver keyserver.ubuntu.com
-    sudo_run pacman-key --lsign-key 3056513887B78AEB
-    if ! sudo_run_retry "Configuração do Chaotic AUR (pacman -U)" pacman -U 'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst' \
-        'https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst' --noconfirm; then
+    if [[ ! -d /etc/pacman.d/gnupg ]]; then
+        sudo_run pacman-key --init || true
+        sudo_run pacman-key --populate archlinux || true
+    fi
+
+    if ! sudo_run_retry "Chave Chaotic AUR" pacman-key --recv-key "$CHAOTIC_KEY" --keyserver "$CHAOTIC_KEYSERVER"; then
+        log_warn "Falha com $CHAOTIC_KEYSERVER; tentando fallback HKPS ($CHAOTIC_KEYSERVER_FALLBACK)..."
+        if ! sudo_run_retry "Chave Chaotic AUR (HKPS)" pacman-key --recv-key "$CHAOTIC_KEY" --keyserver "$CHAOTIC_KEYSERVER_FALLBACK"; then
+            parar_com_erro "Recebimento da chave Chaotic AUR ($CHAOTIC_KEY)"
+        fi
+    fi
+
+    if ! sudo_run pacman-key --lsign-key "$CHAOTIC_KEY"; then
+        parar_com_erro "Assinatura local da chave Chaotic AUR"
+    fi
+
+    if ! sudo_run_retry "Configuração do Chaotic AUR (pacman -U)" pacman -U \
+        "$CHAOTIC_KEYRING_URL" \
+        "$CHAOTIC_MIRRORLIST_URL" --noconfirm; then
         parar_com_erro "Configuração do Chaotic AUR (pacman -U)"
     fi
-    echo -e "\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist" | sudo_run tee -a /etc/pacman.conf >/dev/null
+
+    printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' | sudo_run tee -a /etc/pacman.conf >/dev/null
     record_installed_item config chaotic-aur
+
     if ! sudo_run_retry "Configuração do Chaotic AUR (pacman -Syu)" pacman -Syu --noconfirm; then
         parar_com_erro "Configuração do Chaotic AUR (pacman -Syu)"
     fi
+
     record_installed_item pacman chaotic-keyring
     record_installed_item pacman chaotic-mirrorlist
     echo -e "${VERDE}✅ Chaotic AUR configurado!${NC}"
@@ -37,52 +63,53 @@ wellarch_setup_chaotic_aur() {
 }
 
 wellarch_install_aur_helper() {
-    if is_installed "$AUR_HELPER"; then
-        echo "✅ $AUR_HELPER já está instalado. Pulando."
+    local helper="${AUR_HELPER:-paru}"
+    show_progress "Instalação do AUR Helper ($helper)"
+
+    if is_installed "$helper"; then
+        echo "✅ $helper já está instalado. Pulando."
         return 0
     fi
-    echo "📦 Instalando $AUR_HELPER..."
+
+    echo "📦 Instalando $helper..."
 
     if [[ "${DRY_RUN:-false}" == true ]]; then
-        echo -e "${AMARELO}(dry-run) pulando instalação do $AUR_HELPER${NC}"
+        echo -e "${AMARELO}(dry-run) pulando instalação do $helper${NC}"
         return 0
     fi
 
-    if sudo_run_retry "Instalação do $AUR_HELPER (pacman)" pacman -S "$AUR_HELPER" --noconfirm 2>/dev/null; then
-        echo -e "${VERDE}✅ $AUR_HELPER instalado via repositório!${NC}"
-        INSTALLED_PACKAGES+=("$AUR_HELPER")
-        record_installed_item pacman "$AUR_HELPER"
-        return 0
-    fi
-
-    echo "📦 Instalando $AUR_HELPER-bin do AUR..."
-    if ! sudo_run_retry "Instalação de base-devel/git" pacman -S --needed base-devel git --noconfirm; then
-        parar_com_erro "Instalação de base-devel/git"
-    fi
-    local tmpdir
-    tmpdir=$(mktemp -d)
-    TMP_DIRS+=("$tmpdir")
-
-    if ! run_with_retry "Clone do $AUR_HELPER-bin" git clone "https://aur.archlinux.org/${AUR_HELPER}-bin.git" "$tmpdir/$AUR_HELPER"; then
-        parar_com_erro "Clone do $AUR_HELPER-bin"
-    fi
-    pushd "$tmpdir/$AUR_HELPER" >/dev/null || return 1
-
-    if [[ "${DRY_RUN:-false}" == true ]]; then
-        echo -e "${AMARELO}(dry-run) pulando makepkg para $AUR_HELPER${NC}"
-    else
-        if ! run_quiet_with_progress "Compilando $AUR_HELPER" makepkg -si --noconfirm; then
-            popd >/dev/null
-            parar_com_erro "Instalação do $AUR_HELPER (makepkg)"
+    if pacman -Si "$helper" >/dev/null 2>&1; then
+        if sudo_run_retry "Instalação do $helper (pacman)" pacman -S --needed "$helper" --noconfirm; then
+            echo -e "${VERDE}✅ $helper instalado via repositório!${NC}"
+            INSTALLED_PACKAGES+=("$helper")
+            record_installed_item pacman "$helper"
+            return 0
         fi
     fi
 
-    popd >/dev/null
-    if [[ "$tmpdir" == /* && -d "$tmpdir" ]]; then
-        rm -rf -- "$tmpdir"
+    echo "📦 Instalando ${helper}-bin do AUR..."
+    ensure_base_devel
+
+    local tmpdir
+    tmpdir=$(create_temp_dir)
+
+    if ! run_with_retry "Clone do ${helper}-bin" git clone "https://aur.archlinux.org/${helper}-bin.git" "$tmpdir/$helper"; then
+        parar_com_erro "Clone do ${helper}-bin"
     fi
-    TMP_DIRS=()
-    echo -e "${VERDE}✅ $AUR_HELPER instalado via AUR!${NC}"
-    INSTALLED_PACKAGES+=("$AUR_HELPER")
-    record_installed_item pacman "$AUR_HELPER"
+
+    pushd "$tmpdir/$helper" >/dev/null || parar_com_erro "Acesso ao diretório $tmpdir/$helper"
+
+    if ! run_quiet_with_progress "Compilando ${helper}-bin" makepkg -si --noconfirm; then
+        popd >/dev/null || true
+        parar_com_erro "Instalação do ${helper}-bin (makepkg)"
+    fi
+
+    popd >/dev/null || true
+    if [[ -n "$tmpdir" && "$tmpdir" == /* && -d "$tmpdir" ]]; then
+        rm -rf -- "$tmpdir" || true
+    fi
+
+    echo -e "${VERDE}✅ ${helper}-bin instalado via AUR!${NC}"
+    INSTALLED_PACKAGES+=("${helper}-bin")
+    record_installed_item pacman "${helper}-bin"
 }

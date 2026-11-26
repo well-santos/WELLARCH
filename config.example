@@ -1,39 +1,34 @@
 # ==============================================================================
-# WELLARCH Configuration File Example
+# WELLARCH Configuration File Example (v16.0.0)
 # Copy to ~/.config/wellarch/config and customize
-# Usage: ./wellarch.sh --config ~/.config/wellarch/config
+# Usage: ./wellarch.sh --config ~/.config/wellarch/config --yes
 # ==============================================================================
 
 # AUR Helper: paru or yay
-# paru is recommended (faster and more modern)
 AUR_HELPER="paru"
 
-# Pamac Package: pamac-all or pamac-aur
-# pamac-all: Full GUI with Flatpak and AUR support
-# pamac-aur: CLI only with AUR support
+# Shelly package from AUR (default: shelly-bin)
+SHELLY_PKG="shelly-bin"
+
+# Pamac Package (optional): pamac-all or pamac-aur
 PAMAC_PKG="pamac-all"
 
-# Shelly package from AUR
-SHELLY_PKG="shelly"
-
 # DNS Provider: cloudflare, quad9, google, adguard, or none
-# cloudflare: 1.1.1.1 - Privacy focused
-# quad9: 9.9.9.9 - Security focused
-# google: 8.8.8.8 - High availability
-# adguard: 94.140.14.14 - Ad blocking
-# none: Keep system default
 DNS_PROVIDER="cloudflare"
+
+# Selected Flatpak app IDs
+SELECTED_APPS=()
 
 # ==============================================================================
 # Skip Flags (true/false)
 # Set to true to skip specific installation steps
 # ==============================================================================
 
-# Skip system update (pacman -Syu)
-SKIP_UPDATE="false"
-
 # Skip mirror optimization with reflector
 SKIP_MIRRORS="false"
+
+# Skip system update (pacman -Syu)
+SKIP_UPDATE="false"
 
 # Skip Chaotic AUR repository configuration
 SKIP_CHAOTIC="false"
@@ -41,34 +36,38 @@ SKIP_CHAOTIC="false"
 # Skip Flatpak and Flathub configuration
 SKIP_FLATPAK="false"
 
-# Skip Pamac installation
-SKIP_PAMAC="false"
-
-# Skip Shelly installation
+# Skip Shelly installation (active by default)
 SKIP_SHELLY="false"
+
+# Skip Pamac installation (optional, skipped by default)
+SKIP_PAMAC="true"
 
 # Skip extra apps and themes (VS Code, cursor theme, etc.)
 SKIP_EXTRAS="false"
 
+# Skip LinuxToys installation (via AUR linuxtoys-bin)
+SKIP_LINUXTOYS="false"
+
 # Skip DNS configuration
 SKIP_DNS="false"
 
-# Skip LinuxToys installation
-SKIP_LINUXTOYS="false"
+# Skip Zsh / Oh My Zsh configuration
+SKIP_SHELL="false"
 
 # Skip system cleanup at the end
 SKIP_CLEANUP="false"
+
+# Skip GPU detection and intel-ucode recommendation
+SKIP_GPU="false"
 
 # ==============================================================================
 # Other Options
 # ==============================================================================
 
-# Lock /etc/resolv.conf with chattr +i
-# WARNING: This can make DNS changes difficult
+# Lock /etc/resolv.conf with chattr +i (only when systemd-resolved is inactive)
 FORCE_RESOLV_LOCK="false"
 
 # Skip modifications to /etc/resolv.conf
-# Recommended when using systemd-resolved
 SKIP_RESOLV_CONF="false"
 
 # Restart system after installation

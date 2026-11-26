@@ -7,7 +7,7 @@
 wellarch_setup_reflector() {
     show_progress "Otimização de Mirrors"
 
-    if [[ "$SKIP_MIRRORS" == true ]]; then
+    if [[ "${SKIP_MIRRORS:-false}" == true ]]; then
         echo -e "${AMARELO}⏭️  Pulando otimização de mirrors (--skip-mirrors)${NC}"
         add_skipped_step "Otimização de Mirrors"
         return 0
@@ -20,24 +20,29 @@ wellarch_setup_reflector() {
 
     if ! is_installed reflector; then
         echo "🔧 Instalando reflector para ordenação de mirrors..."
-        sudo_run_retry "Instalação do reflector" pacman -S --needed reflector --noconfirm || {
+        if sudo_run_retry "Instalação do reflector" pacman -S --needed reflector --noconfirm; then
+            record_installed_item pacman reflector
+        else
             echo -e "${AMARELO}⚠️ Não foi possível instalar reflector automaticamente.${NC}"
             return 0
-        }
+        fi
     else
         echo "✅ reflector já instalado."
     fi
 
-    if is_installed reflector; then
-        echo "🔄 Atualizando /etc/pacman.d/mirrorlist priorizando Brasil..."
-        backup_file /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.wellarch.bak
-        if ! sudo_run reflector --country Brazil --protocol https --latest 20 --sort rate --age 24 --save /etc/pacman.d/mirrorlist; then
-            echo -e "${AMARELO}⚠️ Falha ao executar reflector com país Brasil; mantendo mirrorlist atual.${NC}"
-            return 0
-        fi
-        sudo_run_retry "Atualização de mirrors (pacman -Syu)" pacman -Syu --noconfirm || true
-        echo -e "${VERDE}✅ Mirrors otimizados!${NC}"
-        INSTALLED_PACKAGES+=("Reflector")
-        record_installed_item pacman reflector
+    echo "🔄 Atualizando /etc/pacman.d/mirrorlist..."
+    backup_file /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.wellarch.bak
+
+    if sudo_run reflector --country Brazil --protocol https --latest 15 --sort rate --age 24 --save /etc/pacman.d/mirrorlist; then
+        echo -e "${VERDE}✅ Mirrors otimizados (Brasil)!${NC}"
+    elif sudo_run reflector --country "Brazil,United States" --protocol https --latest 15 --sort rate --save /etc/pacman.d/mirrorlist; then
+        echo -e "${VERDE}✅ Mirrors otimizados (Brasil + EUA)!${NC}"
+    elif sudo_run reflector --protocol https --latest 15 --sort rate --save /etc/pacman.d/mirrorlist; then
+        echo -e "${VERDE}✅ Mirrors otimizados (global HTTPS)!${NC}"
+    else
+        echo -e "${AMARELO}⚠️ Falha ao executar reflector; mantendo mirrorlist atual.${NC}"
+        return 0
     fi
+
+    INSTALLED_PACKAGES+=("Reflector")
 }

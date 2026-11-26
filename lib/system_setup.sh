@@ -1,27 +1,45 @@
 #!/bin/bash
 # ==============================================================================
 # WELLARCH System Setup Module
-# Extra system configuration helpers.
+# Shell (Zsh / Oh My Zsh) and system cleanup helpers.
 # ==============================================================================
 
 wellarch_configure_oh_my_zsh() {
-    install_pkg_preferred "Zsh" "zsh"
-    install_pkg_preferred "Git" "git"
-    install_pkg_preferred "Curl" "curl"
+    show_progress "Configuração do Shell (Zsh)"
 
-    if [[ "${DRY_RUN:-false}" == true ]]; then
-        echo -e "${AMARELO}(dry-run) instalaria Oh My Zsh e aplicaria tema duellj${NC}"
+    if [[ "${SKIP_SHELL:-false}" == true ]]; then
+        echo -e "${AMARELO}⏭️  Pulando configuração do Shell (--skip-shell)${NC}"
+        add_skipped_step "Configuração do Shell (Zsh)"
         return 0
     fi
+
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        echo -e "${AMARELO}(dry-run) instalaria zsh, Oh My Zsh, tema duellj e definiria como shell padrão${NC}"
+        return 0
+    fi
+
+    install_pkg_preferred "Zsh" "zsh" || true
+    install_pkg_preferred "Git" "git" || true
+    install_pkg_preferred "Curl" "curl" || true
 
     if [[ ! -d "$HOME/.oh-my-zsh" ]]; then
         echo "🌀 Instalando Oh My Zsh..."
         local ohmyzsh_script
         ohmyzsh_script=$(mktemp)
-        if run_with_retry "Download do Oh My Zsh" curl -fsSL --max-time "${DOWNLOAD_TIMEOUT}" \
+
+        local keep_zshrc="no"
+        if [[ -f "$HOME/.zshrc" ]]; then
+            if grep -q 'oh-my-zsh.sh' "$HOME/.zshrc" 2>/dev/null; then
+                keep_zshrc="yes"
+            else
+                cp "$HOME/.zshrc" "$HOME/.zshrc.pre-wellarch.bak" || true
+            fi
+        fi
+
+        if run_with_retry "Download do Oh My Zsh" curl -fsSL --max-time "${DOWNLOAD_TIMEOUT:-300}" \
             -o "$ohmyzsh_script" "$OHMYZSH_INSTALL_URL" && \
             echo "${OHMYZSH_SHA256}  $ohmyzsh_script" | sha256sum -c --status 2>/dev/null && \
-            RUNZSH=no CHSH=no KEEP_ZSHRC=yes run_quiet_with_progress "Instalando Oh My Zsh" bash "$ohmyzsh_script"; then
+            RUNZSH=no CHSH=no KEEP_ZSHRC="$keep_zshrc" run_quiet_with_progress "Instalando Oh My Zsh" bash "$ohmyzsh_script"; then
             rm -f "$ohmyzsh_script"
         else
             rm -f "$ohmyzsh_script"
@@ -44,10 +62,12 @@ wellarch_configure_oh_my_zsh() {
     fi
 
     if is_installed zsh; then
-        local zsh_path="$(command -v zsh)"
+        local zsh_path=""
+        zsh_path="$(command -v zsh)"
+        local target_user="${USER:-$LOGNAME}"
         local configured_shell=""
         if command -v getent >/dev/null 2>&1; then
-            configured_shell="$(getent passwd "${USER:-$LOGNAME}" | cut -d: -f7)"
+            configured_shell="$(getent passwd "$target_user" | cut -d: -f7)"
         fi
 
         if ! grep -Fxq "$zsh_path" /etc/shells 2>/dev/null; then
@@ -55,8 +75,8 @@ wellarch_configure_oh_my_zsh() {
         fi
 
         if [[ "$configured_shell" != "$zsh_path" ]]; then
-            if command -v chsh >/dev/null 2>&1 && chsh -s "$zsh_path" "${USER:-$LOGNAME}"; then
-                configured_shell="$(getent passwd "${USER:-$LOGNAME}" | cut -d: -f7)"
+            if command -v chsh >/dev/null 2>&1 && sudo_run chsh -s "$zsh_path" "$target_user"; then
+                configured_shell="$(getent passwd "$target_user" | cut -d: -f7)"
                 if [[ "$configured_shell" == "$zsh_path" ]]; then
                     echo -e "${VERDE}✅ Zsh definido como shell padrão. Faça logout/login para aplicar.${NC}"
                 else
@@ -72,7 +92,8 @@ wellarch_configure_oh_my_zsh() {
         fi
     fi
 
-    if command -v gsettings >/dev/null 2>&1; then
+    if is_installed gnome-terminal && command -v gsettings >/dev/null 2>&1; then
+        local profile_id=""
         profile_id=$(gsettings get org.gnome.Terminal.ProfilesList default 2>/dev/null || true)
         profile_id=${profile_id//\'/}
         if [[ -n "$profile_id" ]]; then
@@ -87,7 +108,7 @@ wellarch_configure_oh_my_zsh() {
 wellarch_cleanup_system() {
     show_progress "Limpeza do Sistema"
 
-    if [[ "$SKIP_CLEANUP" == true ]]; then
+    if [[ "${SKIP_CLEANUP:-false}" == true ]]; then
         echo -e "${AMARELO}⏭️  Pulando limpeza (--skip-cleanup)${NC}"
         add_skipped_step "Limpeza do Sistema"
         return 0
@@ -95,63 +116,55 @@ wellarch_cleanup_system() {
 
     echo -e "${AZUL}🧹 Limpeza do Sistema...${NC}"
 
-    if ! sudo_run_retry "Instalação do pacman-contrib" pacman -S --needed pacman-contrib --noconfirm &>/dev/null; then
-        echo -e "${AMARELO}⚠️  Falha ao instalar pacman-contrib.${NC}"
+    if [[ "${DRY_RUN:-false}" == true ]]; then
+        echo -e "${AMARELO}(dry-run) limparia cache do pacman (paccache -rk 2), órfãos, cache AUR, runtimes Flatpak e logs${NC}"
+        return 0
     fi
 
-    echo "   📦 Limpando cache do Pacman..."
-    sudo_run paccache -rk 2 >/dev/null 2>&1
-
-    if [[ "$DRY_RUN" == true ]]; then
-        echo "   (dry-run) pulando pacman -Sc destrutivo"
-    else
-        echo "   Remoção adicional de caches antigos é opcional; mantendo configuração segura (paccache -rk 2)."
+    if ! is_installed paccache; then
+        if ! sudo_run_retry "Instalação do pacman-contrib" pacman -S --needed pacman-contrib --noconfirm; then
+            echo -e "${AMARELO}⚠️  Falha ao instalar pacman-contrib.${NC}"
+        fi
     fi
 
-    mapfile -t ORPHANS < <(pacman -Qdtq || true)
-    if [[ ${#ORPHANS[@]} -gt 0 ]]; then
-        echo "   🗑️ Órfãos encontrados: ${ORPHANS[*]}"
-        if [[ "$ASSUME_YES" == true ]]; then
-            sudo_run pacman -Rns "${ORPHANS[@]}" --noconfirm
+    if is_installed paccache; then
+        echo "   📦 Limpando cache do Pacman (mantendo 2 versões)..."
+        sudo_run paccache -rk 2 || true
+    fi
+
+    local -a orphans=()
+    mapfile -t orphans < <(pacman -Qdtq 2>/dev/null || true)
+    if [[ ${#orphans[@]} -gt 0 ]]; then
+        echo "   🗑️ Órfãos encontrados: ${orphans[*]}"
+        local ansor
+        ansor=$(prompt_yes_no "Remover pacotes órfãos acima?" "n")
+        if [[ "$ansor" == "y" ]]; then
+            sudo_run pacman -Rns "${orphans[@]}" --noconfirm || true
             echo -e "   ${VERDE}✅ Órfãos removidos.${NC}"
         else
-            read -r -p "Remover pacotes órfãos acima? (y/n): " ansor
-            if [[ "$ansor" =~ ^[yY]$ ]]; then
-                sudo_run pacman -Rns "${ORPHANS[@]}" --noconfirm
-                echo -e "   ${VERDE}✅ Órfãos removidos.${NC}"
-            else
-                echo "   ✅ Pulando remoção de órfãos."
-            fi
+            echo "   ✅ Pulando remoção de órfãos."
         fi
     else
         echo "   ✅ Nenhum órfão encontrado."
     fi
 
     echo "   🦄 Limpando cache do AUR Helper..."
-    if [[ "$DRY_RUN" == true ]]; then
-        echo "   (dry-run) pulando limpeza do cache do $AUR_HELPER"
-    elif is_installed "$AUR_HELPER"; then
-        if ! $AUR_HELPER -c --noconfirm >/dev/null 2>&1; then
-            echo -e "   ${AMARELO}⚠️  Aviso ao limpar cache do $AUR_HELPER (-c).${NC}"
-        fi
-        if ! $AUR_HELPER -Sc --noconfirm >/dev/null 2>&1; then
-            echo -e "   ${AMARELO}⚠️  Aviso ao limpar cache do $AUR_HELPER (-Sc).${NC}"
+    local helper="${AUR_HELPER:-paru}"
+    if is_installed "$helper"; then
+        if ! try_cmd "$helper" -Sc --aur --noconfirm; then
+            echo -e "   ${AMARELO}⚠️  Aviso ao limpar cache AUR do $helper.${NC}"
         fi
     else
-        echo "   ℹ️  $AUR_HELPER não encontrado; pulando limpeza do cache."
+        echo "   ℹ️  $helper não encontrado; pulando limpeza do cache."
     fi
 
-    echo "   📱 Limpando Flatpaks..."
+    echo "   📱 Limpando runtimes Flatpak..."
     if is_installed flatpak; then
-        if [[ "$DRY_RUN" == true ]]; then
-            echo "   (dry-run) pulando limpeza de runtimes Flatpak"
-        else
-            flatpak uninstall --unused -y >/dev/null 2>&1 || true
-        fi
+        flatpak uninstall --unused -y >/dev/null 2>&1 || true
     else
         echo "   ℹ️  Flatpak não instalado; pulando limpeza."
     fi
 
-    echo "   📜 Limpando logs..."
-    sudo_run journalctl --vacuum-time=7d >/dev/null 2>&1
+    echo "   📜 Limpando logs do journald (>7 dias)..."
+    sudo_run journalctl --vacuum-time=7d || true
 }
