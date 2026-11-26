@@ -1,10 +1,11 @@
-name: Shell Lint
+name: Shell Lint & Arch Integration
 
 on:
   push:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   lint:
@@ -24,3 +25,55 @@ jobs:
 
       - name: Run tests
         run: make test
+
+  test-arch:
+    name: Test on Arch Linux container
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare Arch Linux test environment
+        run: |
+          pacman -Syu --noconfirm sudo curl git base-devel iputils util-linux
+          useradd -m -s /bin/bash tester
+          echo "tester ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/tester
+          chmod 0440 /etc/sudoers.d/tester
+          cp -r "$GITHUB_WORKSPACE" /home/tester/wellarch
+          chown -R tester:tester /home/tester/wellarch
+
+      - name: Run unit and dry-run tests on Arch
+        run: |
+          su - tester -c "cd /home/tester/wellarch && bash tests/test_functions.sh && bash tests/test_dry_run.sh"
+
+      - name: Test full dry-run, --save-config, and --config reload
+        run: |
+          su - tester -c '
+            set -euo pipefail
+            cd /home/tester/wellarch
+            out=$(./wellarch.sh --dry-run --yes --non-interactive --save-config)
+            echo "$out"
+            grep -q "13/13" <<< "$out"
+            test -f /home/tester/.config/wellarch/config
+            test ! -e /home/tester/.config/wellarch/installed-manifest
+            test ! -e /etc/pacman.conf.bak
+            ./wellarch.sh --dry-run --yes --non-interactive --config /home/tester/.config/wellarch/config >/dev/null
+            rm -rf /home/tester/.config/wellarch
+          '
+
+      - name: Run real non-GUI integration test on Arch Linux
+        run: |
+          su - tester -c "cd /home/tester/wellarch && ./wellarch.sh --yes --non-interactive --verbose --skip-mirrors --skip-flatpak --skip-shelly --skip-pamac --skip-extras --skip-linuxtoys --skip-dns --skip-gpu --post-check"
+
+      - name: Verify real Arch Linux post-install state
+        run: |
+          set -euo pipefail
+          grep -q '\[chaotic-aur\]' /etc/pacman.conf
+          su - tester -c 'command -v paru'
+          command -v zsh
+          test -d /home/tester/.oh-my-zsh
+          grep -q 'ZSH_THEME="duellj"' /home/tester/.zshrc
+          getent passwd tester | grep -q 'zsh$'
+          grep -Fqx 'config|chaotic-aur' /home/tester/.config/wellarch/installed-manifest

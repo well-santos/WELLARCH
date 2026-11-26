@@ -164,7 +164,7 @@ ensure_base_devel() {
         return 0
     fi
 
-    if ! pacman -Qg base-devel >/dev/null 2>&1; then
+    if ! is_pkg_installed base-devel; then
         echo "🔧 Instalando base-devel (dependências de compilação)..."
         sudo_run_retry "Instalação de base-devel" pacman -S --needed base-devel --noconfirm
         log_to_file "base-devel instalado"
