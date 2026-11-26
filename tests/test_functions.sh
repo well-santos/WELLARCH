@@ -4,6 +4,8 @@
 # Unit and regression tests for WELLARCH v16.0.0
 # ==============================================================================
 
+# shellcheck disable=SC2016  # Expressions passed to assert_true/assert_false expand inside eval
+
 set -uo pipefail
 
 RED='\033[0;31m'
@@ -320,6 +322,37 @@ test_safe_mode_guard() {
         "Main installer does not contain safe mode"
 }
 
+test_check_arch_linux_os_release() {
+    run_test "check_arch_linux under set -euo pipefail (pure Arch without ID_LIKE)"
+    local tmpdir
+    tmpdir=$(mktemp -d)
+    cat > "$tmpdir/arch-os-release" << 'EOF'
+NAME="Arch Linux"
+PRETTY_NAME="Arch Linux"
+ID=arch
+BUILD_ID=rolling
+EOF
+    cat > "$tmpdir/deriv-os-release" << 'EOF'
+NAME="CachyOS Linux"
+ID=cachyos
+ID_LIKE=arch
+EOF
+    cat > "$tmpdir/ubuntu-os-release" << 'EOF'
+NAME="Ubuntu"
+ID=ubuntu
+ID_LIKE=debian
+EOF
+
+    assert_true 'WELLARCH_OS_RELEASE="$tmpdir/arch-os-release" bash -c "set -euo pipefail; set -o errtrace; trap \"exit 99\" ERR; source \"${SCRIPT_DIR}/lib/common.sh\"; check_arch_linux"' \
+        "Pure Arch os-release without ID_LIKE succeeds under pipefail + errtrace"
+    assert_true 'WELLARCH_OS_RELEASE="$tmpdir/deriv-os-release" ASSUME_YES=true bash -c "set -euo pipefail; set -o errtrace; trap \"exit 99\" ERR; source \"${SCRIPT_DIR}/lib/common.sh\"; check_arch_linux >/dev/null"' \
+        "Arch derivative os-release succeeds with ASSUME_YES=true"
+    assert_false 'WELLARCH_OS_RELEASE="$tmpdir/ubuntu-os-release" bash -c "set -euo pipefail; source \"${SCRIPT_DIR}/lib/common.sh\"; check_arch_linux >/dev/null 2>&1"' \
+        "Non-Arch os-release is rejected"
+
+    rm -rf "$tmpdir"
+}
+
 main() {
     echo -e "${YELLOW}╔═══════════════════════════════════════════════════════════╗${NC}"
     echo -e "${YELLOW}║           WELLARCH Test Suite v${WELLARCH_VERSION}                     ║${NC}"
@@ -347,6 +380,7 @@ main() {
     test_removed_features
     test_vscode_package
     test_safe_mode_guard
+    test_check_arch_linux_os_release
 
     echo ""
     echo -e "${YELLOW}═══════════════════════════════════════════════════════════${NC}"

@@ -321,13 +321,14 @@ check_not_root() {
 }
 
 check_arch_linux() {
-    if [[ ! -r /etc/os-release ]]; then
-        die "Não foi possível identificar a distribuição (/etc/os-release ausente)."
+    local os_release="${WELLARCH_OS_RELEASE:-/etc/os-release}"
+    if [[ ! -r "$os_release" ]]; then
+        die "Não foi possível identificar a distribuição ($os_release ausente)."
     fi
 
     local os_id="" os_id_like=""
-    os_id=$(grep -E '^ID=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]')
-    os_id_like=$(grep -E '^ID_LIKE=' /etc/os-release | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]')
+    os_id=$(grep -E '^ID=' "$os_release" | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]' || true)
+    os_id_like=$(grep -E '^ID_LIKE=' "$os_release" | head -n1 | cut -d= -f2- | tr -d '"' | tr '[:upper:]' '[:lower:]' || true)
 
     if [[ "$os_id" == "arch" ]]; then
         return 0

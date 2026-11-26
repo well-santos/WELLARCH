@@ -137,12 +137,14 @@ install_pkg_preferred() {
     return 1
 }
 
+# shellcheck disable=SC2317,SC2329
 on_err() {
     local line=${1:-${BASH_LINENO[0]:-?}}
     local exit_code=${2:-$?}
     echo -e "${VERMELHO}❌ Erro na linha ${line} (exit ${exit_code}).${NC}" >&2
 }
 
+# shellcheck disable=SC2317,SC2329
 cleanup() {
     local exit_code=$?
     stop_sudo_keepalive
@@ -158,6 +160,7 @@ trap 'on_err ${LINENO} $?' ERR
 trap cleanup EXIT
 trap 'WELLARCH_SUCCEEDED=false; exit 130' INT TERM
 
+# shellcheck disable=SC2317,SC2329
 ensure_base_devel() {
     if [[ "${DRY_RUN:-false}" == true ]]; then
         echo "(dry-run) verificaria dependências de compilação"

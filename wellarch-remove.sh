@@ -43,10 +43,6 @@ else
         exit 1
     }
 
-    is_installed() {
-        command -v "$1" &> /dev/null
-    }
-
     is_pkg_installed() {
         pacman -Qi "$1" >/dev/null 2>&1
     }
