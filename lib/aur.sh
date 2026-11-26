@@ -91,7 +91,8 @@ wellarch_install_aur_helper() {
     ensure_base_devel
 
     local tmpdir
-    tmpdir=$(create_temp_dir)
+    tmpdir=$(mktemp -d)
+    TMP_DIRS+=("$tmpdir")
 
     if ! run_with_retry "Clone do ${helper}-bin" git clone "https://aur.archlinux.org/${helper}-bin.git" "$tmpdir/$helper"; then
         parar_com_erro "Clone do ${helper}-bin"

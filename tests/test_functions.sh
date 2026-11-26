@@ -199,18 +199,25 @@ test_external_urls() {
     run_test "External URLs & LinuxToys AUR configuration"
     assert_true '[[ -n "$CHAOTIC_KEY" ]]' "Chaotic AUR key is defined"
     assert_true '[[ -n "$CHAOTIC_KEYSERVER" ]]' "Chaotic keyserver is defined"
-    assert_true '[[ -n "$LINUXTOYS_URL" ]]' "LinuxToys URL is defined"
-    assert_true '[[ "$LINUXTOYS_URL" == https://* ]]' "LinuxToys URL uses HTTPS"
+    assert_true '[[ " ${LINUXTOYS_AUR_PKGS[*]} " == *" linuxtoys-bin "* ]]' "LINUXTOYS_AUR_PKGS contains linuxtoys-bin"
     assert_true 'grep -q "linuxtoys-bin" "${SCRIPT_DIR}/lib/linuxtoys.sh"' "lib/linuxtoys.sh installs LinuxToys via AUR linuxtoys-bin"
 }
 
 test_prompt_and_confirm() {
-    run_test "prompt_choice and confirm input handling"
+    run_test "prompt_yes_no and confirm input handling"
     ASSUME_YES=true
     local result
-    result=$(prompt_choice "Test prompt" "default_value")
-    assert_equals "default_value" "$result" "Should return default when ASSUME_YES=true"
+    result=$(prompt_yes_no "Test prompt" "n")
+    assert_equals "y" "$result" "prompt_yes_no returns y when ASSUME_YES=true"
     ASSUME_YES=false
+
+    local py_s py_y py_n
+    py_s=$(prompt_yes_no "Confirma?" "n" <<< "s")
+    py_y=$(prompt_yes_no "Confirma?" "n" <<< "y")
+    py_n=$(prompt_yes_no "Confirma?" "n" <<< "n")
+    assert_equals "y" "$py_s" "prompt_yes_no accepts 's'"
+    assert_equals "y" "$py_y" "prompt_yes_no accepts 'y'"
+    assert_equals "n" "$py_n" "prompt_yes_no returns 'n' for 'n'"
 
     local ans_s ans_y ans_n
     ans_s=$(confirm "Confirma?" <<< "s")
@@ -289,6 +296,12 @@ test_v16_defaults_and_fixes() {
     assert_true 'grep -q "\-\-columns=application" "${SCRIPT_DIR}/lib/flatpak.sh"' "flatpak check uses --columns=application"
 }
 
+test_cleanup_removed_modules() {
+    run_test "Obsolete modules removed"
+    assert_false '[[ -e "${SCRIPT_DIR}/lib/steps.sh" ]]' "Unused lib/steps.sh does not exist"
+    assert_false '[[ -e "${SCRIPT_DIR}/lib/system.sh" ]]' "Redundant lib/system.sh does not exist"
+}
+
 test_removed_features() {
     run_test "Removed optional features"
     assert_false 'grep -Eq "ProtonPlus|protonplus|Papirus|papirus|Plymouth|plymouth|quiet splash|setup_plymouth|SKIP_PLYMOUTH" "${SCRIPT_DIR}/wellarch.sh"' \
@@ -330,6 +343,7 @@ main() {
     test_install_defaults_are_interactive
     test_script_syntax
     test_v16_defaults_and_fixes
+    test_cleanup_removed_modules
     test_removed_features
     test_vscode_package
     test_safe_mode_guard

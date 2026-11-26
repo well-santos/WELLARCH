@@ -21,7 +21,6 @@ readonly CHAOTIC_KEYSERVER="keyserver.ubuntu.com"
 readonly CHAOTIC_KEYSERVER_FALLBACK="hkps://keyserver.ubuntu.com:443"
 readonly CHAOTIC_KEYRING_URL="https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-keyring.pkg.tar.zst"
 readonly CHAOTIC_MIRRORLIST_URL="https://cdn-mirror.chaotic.cx/chaotic-aur/chaotic-mirrorlist.pkg.tar.zst"
-readonly LINUXTOYS_URL="https://linux.toys/install.sh"
 readonly -a LINUXTOYS_AUR_PKGS=("linuxtoys-bin" "linuxtoys")
 readonly OHMYZSH_INSTALL_URL="https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/9112b53fa8b5ab556c7c893aa8be8a247ac512a0/tools/install.sh"
 readonly OHMYZSH_SHA256="5b16896b831243ebd2f409ecd99c3d231385cc706fbc564625057929ebee5e6e"
@@ -257,36 +256,6 @@ parar_com_erro() {
 # INPUT VALIDATION
 # ==============================================================================
 
-prompt_choice() {
-    local prompt="$1"
-    local default="$2"
-    local valid_options="${3:-}"
-    local assume_yes="${ASSUME_YES:-false}"
-    local choice
-
-    if [[ "$assume_yes" == true ]]; then
-        echo "$default"
-        return 0
-    fi
-
-    while true; do
-        read -r -p "$prompt [$default]: " choice
-        choice="${choice:-$default}"
-
-        if [[ -z "$valid_options" ]]; then
-            echo "$choice"
-            return 0
-        fi
-
-        if [[ "${choice,,}" =~ ^($valid_options)$ ]]; then
-            echo "$choice"
-            return 0
-        fi
-
-        echo -e "${YELLOW}Opção inválida. Escolha entre: ${valid_options/|/, }${NC}" >&2
-    done
-}
-
 # Prompt for yes/no; accepts s/sim/y/yes (case-insensitive), echoes y or n
 prompt_yes_no() {
     local prompt="$1"
@@ -417,21 +386,33 @@ check_dependencies() {
     fi
 }
 
+validate_environment() {
+    check_not_root
+    check_dependencies
+    check_arch_linux
+    check_sudo
+
+    echo "🌐 Verificando conectividade com internet..."
+    check_internet
+
+    echo "💾 Verificando espaço em disco..."
+    if ! check_disk_space "$HOME"; then
+        if [[ "${ASSUME_YES:-false}" == true ]]; then
+            log_warn "Continuando com pouco espaço em disco (--yes ativo)."
+        else
+            local cont_space
+            cont_space=$(prompt_yes_no "Deseja continuar mesmo assim?" "n")
+            if [[ "$cont_space" != "y" ]]; then
+                echo -e "${VERMELHO}Operação cancelada.${NC}"
+                exit 0
+            fi
+        fi
+    fi
+}
+
 # ==============================================================================
 # CONFIGURATION FILE SUPPORT
 # ==============================================================================
-
-load_config() {
-    local config_file="${1:-$WELLARCH_CONFIG_FILE}"
-
-    if [[ -f "$config_file" ]]; then
-        log_info "📄 Carregando configuração de $config_file"
-        # shellcheck source=/dev/null
-        source "$config_file"
-        return 0
-    fi
-    return 1
-}
 
 save_config() {
     local config_file="${1:-$WELLARCH_CONFIG_FILE}"
@@ -544,13 +525,6 @@ restore_backups() {
 # TEMPORARY DIRECTORY MANAGEMENT
 # ==============================================================================
 
-create_temp_dir() {
-    local tmpdir
-    tmpdir=$(mktemp -d)
-    TMP_DIRS+=("$tmpdir")
-    echo "$tmpdir"
-}
-
 cleanup_temp_dirs() {
     local d
     for d in "${TMP_DIRS[@]:-}"; do
@@ -585,19 +559,6 @@ stop_sudo_keepalive() {
         kill "$SUDO_KEEPALIVE_PID" 2>/dev/null || true
         SUDO_KEEPALIVE_PID=""
     fi
-}
-
-# ==============================================================================
-# CLEANUP HANDLER
-# ==============================================================================
-
-cleanup_handler() {
-    stop_sudo_keepalive
-    cleanup_temp_dirs
-}
-
-setup_cleanup_trap() {
-    trap cleanup_handler EXIT INT TERM
 }
 
 # ==============================================================================
@@ -659,12 +620,6 @@ run_with_retry() {
         attempt=$((attempt + 1))
         backoff=$((backoff * 2))
     done
-}
-
-run_cmd() {
-    if ! try_cmd "$@"; then
-        parar_com_erro "Comando falhou: $*"
-    fi
 }
 
 sudo_run() {

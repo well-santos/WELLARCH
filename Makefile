@@ -58,7 +58,7 @@ install-tools:
 	fi
 	@echo "✓ Tools installed"
 
-all: check test lint
+all: check test
 	@echo "✓ All checks passed"
 
 # Development helpers

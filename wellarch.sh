@@ -42,8 +42,6 @@ source "${LIB_DIR}/common.sh"
 
 for lib_file in \
     "${LIB_DIR}/menu.sh" \
-    "${LIB_DIR}/system.sh" \
-    "${LIB_DIR}/steps.sh" \
     "${LIB_DIR}/mirrors.sh" \
     "${LIB_DIR}/aur.sh" \
     "${LIB_DIR}/flatpak.sh" \
@@ -177,8 +175,6 @@ ensure_base_devel() {
         sudo_run_retry "Instalação de git" pacman -S --needed git --noconfirm
     fi
 }
-
-ORIGINAL_IFS="$IFS"
 
 # Arrays de rastreamento
 INSTALLED_PACKAGES=()
@@ -747,7 +743,6 @@ wellarch_setup_dns
 wellarch_configure_oh_my_zsh
 wellarch_cleanup_system
 
-IFS="$ORIGINAL_IFS"
 WELLARCH_SUCCEEDED=true
 
 # ==============================================================================

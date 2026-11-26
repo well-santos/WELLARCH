@@ -34,12 +34,6 @@ GITHUB_RAW_URL="https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_REF}"
 INSTALL_DIR="${WELLARCH_INSTALL_DIR:-$HOME/.local/wellarch}"
 BIN_DIR="$HOME/.local/bin"
 
-cleanup() {
-    [[ -d "${TEMP_DIR:-}" ]] && rm -rf "$TEMP_DIR"
-}
-TEMP_DIR=$(mktemp -d)
-trap cleanup EXIT INT TERM
-
 show_banner() {
     echo -e "${AZUL}"
     cat << "EOF"
@@ -101,8 +95,6 @@ download_with_curl() {
     local libs=(
         "common.sh"
         "menu.sh"
-        "system.sh"
-        "steps.sh"
         "aur.sh"
         "mirrors.sh"
         "flatpak.sh"
@@ -209,7 +201,7 @@ main() {
     fi
 
     local required_lib
-    for required_lib in common.sh menu.sh system.sh steps.sh aur.sh mirrors.sh flatpak.sh packages.sh dns.sh system_setup.sh linuxtoys.sh; do
+    for required_lib in common.sh menu.sh aur.sh mirrors.sh flatpak.sh packages.sh dns.sh system_setup.sh linuxtoys.sh; do
         if [[ ! -s "$INSTALL_DIR/lib/$required_lib" ]]; then
             log_error "Biblioteca obrigatória ausente ou vazia: lib/$required_lib"
             exit 1

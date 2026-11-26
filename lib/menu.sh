@@ -148,22 +148,6 @@ menu_multiselect() {
     done
 }
 
-# Fallback de prompt_choice caso menu.sh seja usado sem common.sh
-if ! declare -f prompt_choice >/dev/null 2>&1; then
-    prompt_choice() {
-        local prompt="$1"
-        local default="$2"
-        local choice
-
-        if [[ "${ASSUME_YES:-false}" == true ]]; then
-            echo "$default"
-        else
-            read -r -p "$prompt [$default]: " choice
-            echo "${choice:-$default}"
-        fi
-    }
-fi
-
 # Exibe confirmação simples (S/N ou Y/N)
 confirm() {
     local prompt="$1"
@@ -194,7 +178,3 @@ confirm() {
         echo "n"
     fi
 }
-
-export -f menu_select
-export -f menu_multiselect
-export -f confirm
