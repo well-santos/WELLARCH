@@ -31,9 +31,9 @@ wellarch_setup_flatpak() {
         echo "✅ Flatpak já está instalado."
     fi
 
-    if ! flatpak remote-list --columns=name 2>/dev/null | grep -Fxq "flathub"; then
+    if ! flatpak remote-list --system --columns=name 2>/dev/null | grep -Fxq "flathub"; then
         echo "🌐 Adicionando Flathub..."
-        if ! run_with_retry "Configuração do Flathub" flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; then
+        if ! sudo_run_retry "Configuração do Flathub" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo; then
             echo -e "${AMARELO}⚠️ Falha ao adicionar Flathub.${NC}"
             FAILED_ITEMS+=("Flathub")
             return 0
@@ -42,6 +42,48 @@ wellarch_setup_flatpak() {
     else
         echo "✅ Repositório Flathub já ativo. Pulando."
     fi
+}
+
+_wellarch_flatpak_install() {
+    local app="$1"
+    local label="$2"
+    local max_retries="${DOWNLOAD_RETRIES:-3}"
+    local backoff="${DOWNLOAD_BACKOFF:-3}"
+    local base_timeout="${DOWNLOAD_TIMEOUT:-300}"
+    local flatpak_timeout=0
+    local attempt=1
+
+    if [[ -z "$max_retries" || "$max_retries" -lt 1 ]]; then
+        max_retries=1
+    fi
+
+    if [[ "$base_timeout" -gt 0 ]]; then
+        flatpak_timeout=$((base_timeout > 900 ? base_timeout : 900))
+    fi
+
+    local -a cmd=()
+    if [[ $EUID -ne 0 ]]; then
+        cmd+=(sudo)
+    fi
+    if [[ "$flatpak_timeout" -gt 0 ]] && is_installed timeout; then
+        cmd+=(timeout "$flatpak_timeout")
+    fi
+    cmd+=(flatpak install --system --noninteractive -y flathub "$app")
+
+    while true; do
+        if run_quiet_with_progress "$label" "${cmd[@]}"; then
+            return 0
+        fi
+
+        if ((attempt >= max_retries)); then
+            return 1
+        fi
+
+        log_warn "[Flatpak $app] Tentativa ${attempt}/${max_retries} falhou. Aguardando ${backoff}s..."
+        sleep "$backoff"
+        attempt=$((attempt + 1))
+        backoff=$((backoff * 2))
+    done
 }
 
 wellarch_install_flatpak_apps() {
@@ -80,18 +122,20 @@ wellarch_install_flatpak_apps() {
             continue
         fi
 
-        echo -e "   ⬇️  Instalando $app..."
-        if run_with_retry "Instalação do Flatpak $app" flatpak install flathub "$app" -y; then
+        echo -e "   ⬇️  Instalando $app (pode levar alguns minutos na primeira vez; pressione 'v' para detalhes)..."
+        if _wellarch_flatpak_install "$app" "   ⬇️  Instalando $app"; then
+            echo -e "   ${VERDE}✅ $app instalado!${NC}"
             INSTALLED_FLATPAKS+=("$app")
             record_installed_item flatpak "$app"
         else
-            echo -e "   ${AMARELO}⚠️  Erro. Reparando e tentando novamente...${NC}"
-            sudo_run flatpak repair || true
-            if run_with_retry "Instalação do Flatpak $app (retry)" flatpak install flathub "$app" -y; then
+            echo -e "   ${AMARELO}⚠️  Erro ao instalar $app. Reparando Flatpak e tentando novamente...${NC}"
+            sudo_run flatpak repair --system || true
+            if _wellarch_flatpak_install "$app" "   ⬇️  Reinstalando $app"; then
+                echo -e "   ${VERDE}✅ $app instalado!${NC}"
                 INSTALLED_FLATPAKS+=("$app")
                 record_installed_item flatpak "$app"
             else
-                echo -e "   ${VERMELHO}❌ Falha ao instalar $app${NC}"
+                echo -e "   ${VERMELHO}❌ Falha ao instalar $app (veja o log em ${LOGFILE:-$WELLARCH_LOG_FILE})${NC}"
                 FAILED_ITEMS+=("$app")
             fi
         fi

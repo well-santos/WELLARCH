@@ -163,8 +163,14 @@ run_quiet_with_progress() {
         return 0
     fi
 
-    local pid key frame=0 rc=0
-    "$@" >>"$log_file" 2>&1 &
+    log_to_file "CMD: $*"
+    if [[ "${VERBOSE:-false}" == true ]]; then
+        "$@" </dev/null 2>&1 | tee -a "$log_file"
+        return "${PIPESTATUS[0]}"
+    fi
+
+    local pid key frame=0 rc=0 last_line=""
+    "$@" </dev/null >>"$log_file" 2>&1 &
     pid=$!
     while kill -0 "$pid" 2>/dev/null; do
         if [[ "${VERBOSE:-false}" != true && -t 0 && -t 1 ]]; then
@@ -177,7 +183,10 @@ run_quiet_with_progress() {
         fi
 
         if [[ "${VERBOSE:-false}" == true ]]; then
-            tail -n 1 "$log_file" 2>/dev/null || true
+            last_line=$(tail -n 1 "$log_file" 2>/dev/null || true)
+            if [[ -n "$last_line" ]]; then
+                printf '\r%-80s\r%s' "" "$last_line"
+            fi
         else
             frame=$(( (frame + 1) % 4 ))
             case "$frame" in

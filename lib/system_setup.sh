@@ -160,7 +160,7 @@ wellarch_cleanup_system() {
 
     echo "   📱 Limpando runtimes Flatpak..."
     if is_installed flatpak; then
-        flatpak uninstall --unused -y >/dev/null 2>&1 || true
+        sudo_run flatpak uninstall --system --unused -y --noninteractive || true
     else
         echo "   ℹ️  Flatpak não instalado; pulando limpeza."
     fi

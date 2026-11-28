@@ -296,6 +296,7 @@ test_v16_defaults_and_fixes() {
     assert_true 'grep -q "SKIP_PAMAC=true" "${SCRIPT_DIR}/wellarch.sh"' "Pamac is optional (SKIP_PAMAC=true by default)"
     assert_true 'grep -q "\*\"pamac-aur\"\*)" "${SCRIPT_DIR}/wellarch.sh"' "pamac-aur menu case matches lowercase"
     assert_true 'grep -q "\-\-columns=application" "${SCRIPT_DIR}/lib/flatpak.sh"' "flatpak check uses --columns=application"
+    assert_true 'grep -q "flatpak install --system --noninteractive -y" "${SCRIPT_DIR}/lib/flatpak.sh"' "flatpak install uses --system --noninteractive -y"
 }
 
 test_cleanup_removed_modules() {

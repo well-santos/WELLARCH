@@ -233,7 +233,8 @@ if manifest_contains pacman flatpak || grep -q '^flatpak|' "$MANIFEST_FILE" 2>/d
     if [[ -f "$MANIFEST_FILE" ]]; then
         while IFS='|' read -r type app; do
             if [[ "$type" == flatpak && -n "$app" ]]; then
-                flatpak uninstall "$app" -y 2>/dev/null || true
+                sudo flatpak uninstall --system "$app" -y --noninteractive 2>/dev/null || \
+                    flatpak uninstall "$app" -y --noninteractive 2>/dev/null || true
             fi
         done < "$MANIFEST_FILE"
     fi
