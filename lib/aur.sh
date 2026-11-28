@@ -40,7 +40,12 @@ wellarch_setup_chaotic_aur() {
     fi
 
     if ! sudo_run pacman-key --lsign-key "$CHAOTIC_KEY"; then
-        parar_com_erro "Assinatura local da chave Chaotic AUR"
+        log_warn "Chave secreta local do pacman ausente ou keyring não inicializado; inicializando com pacman-key --init..."
+        sudo_run pacman-key --init || true
+        sudo_run pacman-key --populate archlinux || true
+        if ! sudo_run pacman-key --lsign-key "$CHAOTIC_KEY"; then
+            parar_com_erro "Assinatura local da chave Chaotic AUR"
+        fi
     fi
 
     if ! sudo_run_retry "Configuração do Chaotic AUR (pacman -U)" pacman -U \
