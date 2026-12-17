@@ -14,19 +14,19 @@ help:
 	@echo "  make test          - Run test suite"
 	@echo "  make test-dry-run  - Test command guards in dry-run mode"
 	@echo "  make install-tools - Install shellcheck and shfmt"
-	@echo "  make all           - Run check, test, and lint"
+	@echo "  make all           - Run check and test"
 	@echo ""
 
 lint:
 	@echo "Running shellcheck..."
 	@shellcheck -x wellarch.sh install.sh wellarch-remove.sh lib/*.sh tests/*.sh
 	@echo "Running shfmt check..."
-	@shfmt -l -d wellarch.sh install.sh wellarch-remove.sh lib/*.sh tests/*.sh || true
+	@shfmt -l -d -i 4 -ci wellarch.sh install.sh wellarch-remove.sh lib/*.sh tests/*.sh || true
 	@echo "✓ Lint complete"
 
 format:
 	@echo "Formatting with shfmt..."
-	@shfmt -w -i 0 -ci wellarch.sh install.sh wellarch-remove.sh lib/*.sh tests/*.sh
+	@shfmt -w -i 4 -ci wellarch.sh install.sh wellarch-remove.sh lib/*.sh tests/*.sh
 	@echo "✓ Format complete"
 
 check: lint
@@ -36,13 +36,11 @@ check: lint
 
 test:
 	@echo "Running test suite..."
-	@chmod +x tests/test_functions.sh tests/test_dry_run.sh
 	@bash tests/test_functions.sh
 	@$(MAKE) test-dry-run
 	@echo "✓ Tests complete"
 
 test-dry-run:
-	@chmod +x tests/test_dry_run.sh
 	@bash tests/test_dry_run.sh
 
 install-tools:

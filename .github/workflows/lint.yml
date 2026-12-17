@@ -48,18 +48,20 @@ jobs:
         run: |
           su - tester -c "cd /home/tester/wellarch && bash tests/test_functions.sh && bash tests/test_dry_run.sh"
 
-      - name: Test full dry-run, --save-config, and --config reload
+      - name: Test full dry-run, --save-config, CLI precedence, and --config reload
         run: |
           su - tester -c '
             set -euo pipefail
             cd /home/tester/wellarch
             out=$(./wellarch.sh --dry-run --yes --non-interactive --save-config)
             echo "$out"
-            grep -q "13/13" <<< "$out"
+            grep -q "14/14" <<< "$out"
+            ! grep -q $'\''\r'\'' <<< "$out"
             test -f /home/tester/.config/wellarch/config
             test ! -e /home/tester/.config/wellarch/installed-manifest
             test ! -e /etc/pacman.conf.bak
-            ./wellarch.sh --dry-run --yes --non-interactive --config /home/tester/.config/wellarch/config >/dev/null
+            out_cli=$(./wellarch.sh --dry-run --yes --non-interactive --skip-dns --config /home/tester/.config/wellarch/config)
+            grep -q "Pulando configuração de DNS" <<< "$out_cli"
             rm -rf /home/tester/.config/wellarch
           '
 
@@ -70,10 +72,19 @@ jobs:
       - name: Verify real Arch Linux post-install state
         run: |
           set -euo pipefail
-          grep -q '\[chaotic-aur\]' /etc/pacman.conf
+          grep -Eq "^[[:space:]]*\[chaotic-aur\][[:space:]]*$" /etc/pacman.conf
           su - tester -c 'command -v paru'
           command -v zsh
           test -d /home/tester/.oh-my-zsh
           grep -q 'ZSH_THEME="duellj"' /home/tester/.zshrc
           getent passwd tester | grep -q 'zsh$'
           grep -Fqx 'config|chaotic-aur' /home/tester/.config/wellarch/installed-manifest
+
+      - name: Test wellarch-remove.sh dry-run and real removal on Arch Linux
+        run: |
+          set -euo pipefail
+          su - tester -c "cd /home/tester/wellarch && ./wellarch-remove.sh --dry-run --yes"
+          grep -Eq "^[[:space:]]*\[chaotic-aur\][[:space:]]*$" /etc/pacman.conf
+          su - tester -c "cd /home/tester/wellarch && ./wellarch-remove.sh --yes"
+          ! grep -Eq "^[[:space:]]*\[chaotic-aur\][[:space:]]*$" /etc/pacman.conf
+          grep -Eq "^[[:space:]]*\[core\][[:space:]]*$" /etc/pacman.conf

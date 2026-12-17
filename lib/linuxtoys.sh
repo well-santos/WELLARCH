@@ -20,11 +20,10 @@ wellarch_install_linuxtoys() {
 
     echo "🧸 Instalando LinuxToys via AUR..."
     if [[ "${DRY_RUN:-false}" == true ]]; then
-        echo -e "${AMARELO}(dry-run) instalaria LinuxToys via AUR (linuxtoys-bin)${NC}"
+        echo -e "${AMARELO}(dry-run) instalaria LinuxToys via AUR (${LINUXTOYS_AUR_PKGS[0]})${NC}"
         return 0
     fi
 
-    ensure_base_devel
     if ! install_pkg_preferred "LinuxToys" "${LINUXTOYS_AUR_PKGS[@]}"; then
         log_warn "Falha ao instalar LinuxToys via AUR; continuando."
         return 0

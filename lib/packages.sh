@@ -26,8 +26,12 @@ wellarch_install_shelly() {
         return 0
     fi
 
-    ensure_base_devel
-    if ! install_pkg_preferred "Shelly" "$shelly_pkg" "shelly"; then
+    local -a shelly_candidates=("$shelly_pkg")
+    if [[ "$shelly_pkg" != "shelly" ]]; then
+        shelly_candidates+=("shelly")
+    fi
+
+    if ! install_pkg_preferred "Shelly" "${shelly_candidates[@]}"; then
         log_warn "Falha ao instalar Shelly; continuando com as próximas etapas."
     fi
 }
@@ -44,7 +48,13 @@ wellarch_install_pamac() {
     local pamac_pkg="${PAMAC_PKG:-pamac-all}"
 
     if is_installed pamac; then
-        echo "✅ Pamac já está instalado. Pulando."
+        local existing_pamac="pamac"
+        if is_pkg_installed pamac-all; then
+            existing_pamac="pamac-all"
+        elif is_pkg_installed pamac-aur; then
+            existing_pamac="pamac-aur"
+        fi
+        echo "✅ Pamac já está instalado (${existing_pamac}). Pulando."
         return 0
     fi
 
@@ -54,7 +64,6 @@ wellarch_install_pamac() {
         return 0
     fi
 
-    ensure_base_devel
     if ! install_pkg_preferred "Pamac" "$pamac_pkg"; then
         log_warn "Falha ao instalar $pamac_pkg (possível incompatibilidade temporária com pacman/libalpm no Arch). Continuando."
     fi
@@ -69,22 +78,36 @@ wellarch_install_extras() {
         return 0
     fi
 
+    local had_failure=false
+
     # Temas
     echo -e "${AZUL}🎨 Instalando Temas...${NC}"
-    install_pkg_preferred "Cursor Fluent" "fluent-cursor-theme-git" "fluent-cursor-theme" || true
-    install_pkg_preferred "GNOME Themes Extra" "gnome-themes-extra" || true
+    if ! install_pkg_preferred "Cursor Fluent" "fluent-cursor-theme-git" "fluent-cursor-theme"; then
+        had_failure=true
+    fi
+    if ! install_pkg_preferred "GNOME Themes Extra" "gnome-themes-extra"; then
+        had_failure=true
+    fi
 
     # Aplicativos
     echo -e "${AZUL}📱 Instalando Aplicativos...${NC}"
-    if is_pkg_installed gdm || [[ "${DRY_RUN:-false}" == true ]]; then
-        install_pkg_preferred "GDM Settings" "gdm-settings" || true
+    if is_pkg_installed gdm; then
+        if ! install_pkg_preferred "GDM Settings" "gdm-settings"; then
+            had_failure=true
+        fi
     else
         echo "ℹ️  GDM não detectado; pulando GDM Settings."
     fi
 
     # Ferramentas de Desenvolvimento
     echo -e "${AZUL}⚙️  Instalando Ferramentas de Desenvolvimento...${NC}"
-    install_pkg_preferred "Visual Studio Code" "visual-studio-code-bin" || true
+    if ! install_pkg_preferred "Visual Studio Code" "visual-studio-code-bin"; then
+        had_failure=true
+    fi
 
-    echo -e "${VERDE}✅ Etapa de temas e aplicativos concluída!${NC}"
+    if [[ "$had_failure" == true ]]; then
+        echo -e "${AMARELO}⚠️  Etapa de temas e aplicativos concluída com falhas.${NC}"
+    else
+        echo -e "${VERDE}✅ Etapa de temas e aplicativos concluída!${NC}"
+    fi
 }

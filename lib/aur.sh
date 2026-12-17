@@ -13,7 +13,7 @@ wellarch_setup_chaotic_aur() {
         return 0
     fi
 
-    if grep -q "chaotic-aur" /etc/pacman.conf 2>/dev/null; then
+    if grep -Eq '^[[:space:]]*\[chaotic-aur\][[:space:]]*$' /etc/pacman.conf 2>/dev/null; then
         echo "✅ Chaotic AUR já está configurado. Pulando."
         return 0
     fi
@@ -25,7 +25,6 @@ wellarch_setup_chaotic_aur() {
 
     echo "🌀 Configurando Chaotic AUR..."
     backup_file /etc/pacman.conf /etc/pacman.conf.bak
-    echo "   📝 Backup de /etc/pacman.conf criado em /etc/pacman.conf.bak"
 
     if [[ ! -d /etc/pacman.d/gnupg ]]; then
         sudo_run pacman-key --init || true
@@ -48,28 +47,40 @@ wellarch_setup_chaotic_aur() {
         fi
     fi
 
-    if ! sudo_run_retry "Configuração do Chaotic AUR (pacman -U)" pacman -U \
+    if ! pacman_run -U \
         "$CHAOTIC_KEYRING_URL" \
         "$CHAOTIC_MIRRORLIST_URL" --noconfirm; then
         parar_com_erro "Configuração do Chaotic AUR (pacman -U)"
     fi
 
-    printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' | sudo_run tee -a /etc/pacman.conf >/dev/null
-    record_installed_item config chaotic-aur
+    record_installed_item pacman chaotic-keyring
+    record_installed_item pacman chaotic-mirrorlist
 
-    if ! sudo_run_retry "Configuração do Chaotic AUR (pacman -Syu)" pacman -Syu --noconfirm; then
+    printf '\n[chaotic-aur]\nInclude = /etc/pacman.d/chaotic-mirrorlist\n' | sudo_run tee -a /etc/pacman.conf >/dev/null
+
+    if [[ "${SKIP_UPDATE:-false}" == true ]]; then
+        log_warn "--skip-update ativo, mas o Arch exige 'pacman -Syu' ao adicionar um repositório para evitar atualização parcial."
+    elif [[ "${SYSTEM_UPDATED:-false}" == true ]]; then
+        echo "🔄 Sincronizando banco do Chaotic-AUR (pacman -Syu)..."
+    fi
+
+    if ! pacman_run -Syu --noconfirm; then
         parar_com_erro "Configuração do Chaotic AUR (pacman -Syu)"
     fi
 
-    record_installed_item pacman chaotic-keyring
-    record_installed_item pacman chaotic-mirrorlist
+    record_installed_item config chaotic-aur
     echo -e "${VERDE}✅ Chaotic AUR configurado!${NC}"
     INSTALLED_PACKAGES+=("Chaotic AUR")
 }
 
 wellarch_install_aur_helper() {
     local helper="${AUR_HELPER:-paru}"
+    helper="${helper,,}"
     show_progress "Instalação do AUR Helper ($helper)"
+
+    if [[ "$helper" != "paru" && "$helper" != "yay" ]]; then
+        parar_com_erro "AUR_HELPER inválido: '${helper}' (use paru ou yay)"
+    fi
 
     if is_installed "$helper"; then
         echo "✅ $helper já está instalado. Pulando."
@@ -84,7 +95,7 @@ wellarch_install_aur_helper() {
     fi
 
     if pacman -Si "$helper" >/dev/null 2>&1; then
-        if sudo_run_retry "Instalação do $helper (pacman)" pacman -S --needed "$helper" --noconfirm; then
+        if pacman_run -S --needed "$helper" --noconfirm; then
             echo -e "${VERDE}✅ $helper instalado via repositório!${NC}"
             INSTALLED_PACKAGES+=("$helper")
             record_installed_item pacman "$helper"
@@ -99,11 +110,15 @@ wellarch_install_aur_helper() {
     tmpdir=$(mktemp -d)
     TMP_DIRS+=("$tmpdir")
 
-    if ! run_with_retry "Clone do ${helper}-bin" git clone "https://aur.archlinux.org/${helper}-bin.git" "$tmpdir/$helper"; then
+    if ! run_with_retry "Clone do ${helper}-bin" git clone --depth 1 "https://aur.archlinux.org/${helper}-bin.git" "$tmpdir/$helper"; then
         parar_com_erro "Clone do ${helper}-bin"
     fi
 
     pushd "$tmpdir/$helper" >/dev/null || parar_com_erro "Acesso ao diretório $tmpdir/$helper"
+
+    if [[ $EUID -ne 0 && -t 0 ]]; then
+        sudo -n -v 2>/dev/null || sudo -v || true
+    fi
 
     if ! run_quiet_with_progress "Compilando ${helper}-bin" makepkg -si --noconfirm; then
         popd >/dev/null || true

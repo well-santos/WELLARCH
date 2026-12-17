@@ -43,7 +43,7 @@ Este projeto segue um código de conduta respeitoso. Esperamos que todos os cont
 1. Fork o repositório
 2. Crie uma branch para sua feature: `git checkout -b feature/minha-feature`
 3. Faça suas alterações seguindo os padrões de código
-4. Execute os testes: `make check`
+4. Execute os testes e verificações: `make all`
 5. Commit com mensagens descritivas
 6. Push para sua branch
 7. Abra um Pull Request

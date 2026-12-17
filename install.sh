@@ -7,14 +7,24 @@
 
 set -euo pipefail
 
-# Colors
-VERDE='\033[0;32m'
-VERMELHO='\033[0;31m'
-AMARELO='\033[1;33m'
-AZUL='\033[0;36m'
-NC='\033[0m'
+readonly VERSION="16.0.0"
 
-if [ ! -t 1 ]; then
+# Colors for stdout (banner) and stderr (logs)
+if [[ -t 1 ]]; then
+    BANNER_AZUL='\033[0;36m'
+    BANNER_NC='\033[0m'
+else
+    BANNER_AZUL=''
+    BANNER_NC=''
+fi
+
+if [[ -t 2 ]]; then
+    VERDE='\033[0;32m'
+    VERMELHO='\033[0;31m'
+    AMARELO='\033[1;33m'
+    AZUL='\033[0;36m'
+    NC='\033[0m'
+else
     VERDE=''
     VERMELHO=''
     AMARELO=''
@@ -32,19 +42,19 @@ GITHUB_REPO="well-santos/WELLARCH"
 GITHUB_REF="${WELLARCH_REF:-${WELLARCH_COMMIT:-main}}"
 GITHUB_RAW_URL="https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_REF}"
 INSTALL_DIR="${WELLARCH_INSTALL_DIR:-$HOME/.local/wellarch}"
-BIN_DIR="$HOME/.local/bin"
+BIN_DIR="${WELLARCH_BIN_DIR:-$HOME/.local/bin}"
 
 show_banner() {
-    echo -e "${AZUL}"
-    cat << "EOF"
+    echo -e "${BANNER_AZUL}"
+    cat <<EOF
 ╔═══════════════════════════════════════════════════════════════╗
 ║                                                               ║
-║            WELLARCH Installer v16.0.0                         ║
-║   Automação e Otimização para Arch Linux                     ║
+║            WELLARCH Installer v${VERSION}                         ║
+║   Automação e Otimização para Arch Linux                      ║
 ║                                                               ║
 ╚═══════════════════════════════════════════════════════════════╝
 EOF
-    echo -e "${NC}"
+    echo -e "${BANNER_NC}"
 }
 
 check_curl() {
@@ -62,34 +72,43 @@ check_git() {
     return 0
 }
 
-install_remover_copy() {
+install_bin_links() {
     local output_dir="$1"
+    mkdir -p "$BIN_DIR"
+    if [[ -f "$output_dir/wellarch.sh" ]]; then
+        ln -sfn "$output_dir/wellarch.sh" "$BIN_DIR/wellarch"
+    fi
     if [[ -f "$output_dir/wellarch-remove.sh" ]]; then
-        mkdir -p "$BIN_DIR"
-        cp "$output_dir/wellarch-remove.sh" "$BIN_DIR/wellarch-remove.sh"
-        chmod +x "$BIN_DIR/wellarch-remove.sh"
+        ln -sfn "$output_dir/wellarch-remove.sh" "$BIN_DIR/wellarch-remove.sh"
+    fi
+    if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
+        log_warn "${BIN_DIR} não está no seu PATH. Adicione ao shell: export PATH=\"\$HOME/.local/bin:\$PATH\""
     fi
 }
 
 download_with_curl() {
     local output_dir="$1"
-    mkdir -p "$output_dir/lib"
+    check_curl
+
+    local staging_dir
+    staging_dir=$(mktemp -d)
+    mkdir -p "$staging_dir/lib"
 
     log_info "📥 Baixando WELLARCH de ${GITHUB_REPO} (${GITHUB_REF})..."
 
-    if ! curl -fsSL --max-time 30 \
-        -o "$output_dir/wellarch.sh" \
+    if ! curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 \
+        -o "$staging_dir/wellarch.sh" \
         "${GITHUB_RAW_URL}/wellarch.sh"; then
+        rm -rf -- "$staging_dir"
         log_error "Falha ao baixar wellarch.sh"
         return 1
     fi
-    chmod +x "$output_dir/wellarch.sh"
 
-    if curl -fsSL --max-time 30 \
-        -o "$output_dir/wellarch-remove.sh" \
+    if ! curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 \
+        -o "$staging_dir/wellarch-remove.sh" \
         "${GITHUB_RAW_URL}/wellarch-remove.sh"; then
-        chmod +x "$output_dir/wellarch-remove.sh"
-        install_remover_copy "$output_dir"
+        log_warn "Não foi possível baixar wellarch-remove.sh (continuando sem o removedor)."
+        rm -f -- "$staging_dir/wellarch-remove.sh"
     fi
 
     local libs=(
@@ -107,15 +126,27 @@ download_with_curl() {
     log_info "📦 Baixando bibliotecas..."
     local lib
     for lib in "${libs[@]}"; do
-        if ! curl -fsSL --max-time 20 \
-            -o "$output_dir/lib/$lib" \
+        if ! curl -fsSL --connect-timeout 10 --max-time 30 --retry 2 \
+            -o "$staging_dir/lib/$lib" \
             "${GITHUB_RAW_URL}/lib/$lib"; then
+            rm -rf -- "$staging_dir"
             log_error "Não foi possível baixar lib/$lib"
             return 1
         fi
     done
-    chmod +x "$output_dir/lib"/*.sh 2>/dev/null || true
 
+    mkdir -p "$output_dir/lib"
+    cp "$staging_dir/wellarch.sh" "$output_dir/wellarch.sh"
+    chmod +x "$output_dir/wellarch.sh"
+    if [[ -f "$staging_dir/wellarch-remove.sh" ]]; then
+        cp "$staging_dir/wellarch-remove.sh" "$output_dir/wellarch-remove.sh"
+        chmod +x "$output_dir/wellarch-remove.sh"
+    fi
+    cp "$staging_dir/lib"/*.sh "$output_dir/lib/"
+    chmod 644 "$output_dir/lib"/*.sh 2>/dev/null || true
+    rm -rf -- "$staging_dir"
+
+    install_bin_links "$output_dir"
     log_success "Arquivos baixados para: $output_dir"
     return 0
 }
@@ -141,8 +172,8 @@ download_with_git() {
         git -C "$output_dir" checkout -q -f --detach FETCH_HEAD; then
         log_success "Repositório sincronizado com sucesso"
         chmod +x "$output_dir/wellarch.sh" "$output_dir/wellarch-remove.sh" 2>/dev/null || true
-        chmod +x "$output_dir/lib"/*.sh 2>/dev/null || true
-        install_remover_copy "$output_dir"
+        chmod 644 "$output_dir/lib"/*.sh 2>/dev/null || true
+        install_bin_links "$output_dir"
         return 0
     fi
 
@@ -150,32 +181,58 @@ download_with_git() {
 }
 
 main() {
-    show_banner
-    check_curl
+    local args=("$@")
+    local assume_yes=false
+    local non_interactive=false
+    local info_only=false
+    local arg
+
+    for arg in ${args[@]+"${args[@]}"}; do
+        case "$arg" in
+            --yes | -y)        assume_yes=true ;;
+            --non-interactive) non_interactive=true ;;
+            --help | -h | --version) info_only=true ;;
+        esac
+    done
+
+    if [[ "$info_only" != true && "$EUID" -eq 0 ]]; then
+        log_error "Não execute como root. Execute como usuário comum (o script solicitará sudo quando necessário)."
+        exit 1
+    fi
+
+    if [[ "$info_only" != true ]]; then
+        show_banner
+    fi
 
     local has_tty=false
-    if [ -t 0 ] || ( : < /dev/tty ) 2>/dev/null; then
+    if [[ -t 0 ]] || ( : < /dev/tty ) 2>/dev/null; then
         has_tty=true
     fi
 
-    if [[ "$has_tty" != true ]]; then
-        log_error "Ambiente sem TTY. Abra um terminal interativo."
+    if [[ "$has_tty" != true && "$assume_yes" != true && "$non_interactive" != true && "$info_only" != true ]]; then
+        log_error "Ambiente sem TTY. Abra um terminal interativo ou use --yes --non-interactive."
         exit 1
     fi
 
     local skip_download=false
     if [[ -f "$INSTALL_DIR/wellarch.sh" && -d "$INSTALL_DIR/lib" ]]; then
-        log_info "WELLARCH já existe em: $INSTALL_DIR"
-        local reply=""
-        if [ ! -t 0 ] && ( : < /dev/tty ) 2>/dev/null; then
-            read -r -p "Atualizar? (s/n) [s]: " reply < /dev/tty
-        else
-            read -r -p "Atualizar? (s/n) [s]: " reply
-        fi
-        reply="${reply:-s}"
-        if [[ ! "$reply" =~ ^[SsYy]$ ]]; then
-            log_info "Usando instalação existente..."
+        if [[ "$info_only" == true ]]; then
             skip_download=true
+        elif [[ "$assume_yes" == true || "$non_interactive" == true ]]; then
+            log_info "WELLARCH já existe em: $INSTALL_DIR — atualizando automaticamente..."
+        else
+            log_info "WELLARCH já existe em: $INSTALL_DIR"
+            local reply=""
+            if [[ ! -t 0 ]] && ( : < /dev/tty ) 2>/dev/null; then
+                read -r -p "Atualizar? (s/n) [s]: " reply < /dev/tty || reply=""
+            else
+                read -r -p "Atualizar? (s/n) [s]: " reply || reply=""
+            fi
+            reply="${reply:-s}"
+            if [[ ! "${reply,,}" =~ ^(s|sim|y|yes)$ ]]; then
+                log_info "Usando instalação existente..."
+                skip_download=true
+            fi
         fi
     fi
 
@@ -188,6 +245,8 @@ main() {
         else
             download_with_curl "$INSTALL_DIR" || exit 1
         fi
+    else
+        install_bin_links "$INSTALL_DIR"
     fi
 
     if [[ ! -f "$INSTALL_DIR/wellarch.sh" ]]; then
@@ -208,35 +267,40 @@ main() {
         fi
     done
 
-    log_success "Estrutura validada"
-    echo ""
-
-    local args=("$@")
-    if [[ ${#args[@]} -eq 0 ]]; then
-        log_info "💡 Dica: use 'wellarch --help' para ver opções"
-        log_info "🚀 Executando WELLARCH v16.0.0 em modo interativo..."
-    else
-        log_info "🚀 Executando WELLARCH v16.0.0..."
+    if [[ "$info_only" != true ]]; then
+        log_success "Estrutura validada"
+        echo ""
+        if [[ ${#args[@]} -eq 0 ]]; then
+            log_info "💡 Dica: use 'wellarch --help' para ver opções"
+            log_info "🚀 Executando WELLARCH v${VERSION} em modo interativo..."
+        else
+            log_info "🚀 Executando WELLARCH v${VERSION}..."
+        fi
+        echo ""
     fi
-    echo ""
 
     export WELLARCH_LIB_DIR="$INSTALL_DIR/lib"
-    cd "$INSTALL_DIR"
 
     local exit_code=0
-    if [ ! -t 0 ] && ( : < /dev/tty ) 2>/dev/null; then
-        bash wellarch.sh "${args[@]}" < /dev/tty || exit_code=$?
+    if [[ ! -t 0 && "$assume_yes" != true && "$non_interactive" != true && "$info_only" != true ]] && ( : < /dev/tty ) 2>/dev/null; then
+        bash "$INSTALL_DIR/wellarch.sh" ${args[@]+"${args[@]}"} < /dev/tty || exit_code=$?
     else
-        bash wellarch.sh "${args[@]}" || exit_code=$?
+        bash "$INSTALL_DIR/wellarch.sh" ${args[@]+"${args[@]}"} || exit_code=$?
     fi
 
-    echo ""
-    if [[ $exit_code -eq 0 ]]; then
-        log_success "WELLARCH finalizado com sucesso!"
-        log_info "📍 Instalação em: $INSTALL_DIR"
-        log_info "💡 Próximas execuções: WELLARCH_LIB_DIR=$INSTALL_DIR/lib bash $INSTALL_DIR/wellarch.sh"
-    else
-        log_error "WELLARCH terminou com erros (código: $exit_code)"
+    if [[ "$info_only" != true ]]; then
+        echo ""
+        if [[ $exit_code -eq 0 ]]; then
+            log_success "WELLARCH finalizado com sucesso!"
+            log_info "📍 Instalação em: $INSTALL_DIR"
+            if [[ ":${PATH}:" == *":${BIN_DIR}:"* ]]; then
+                log_info "💡 Próximas execuções: wellarch --help"
+            else
+                log_info "💡 Próximas execuções: $BIN_DIR/wellarch --help"
+            fi
+        else
+            log_error "WELLARCH terminou com erros (código: $exit_code)"
+        fi
     fi
 
     exit "$exit_code"

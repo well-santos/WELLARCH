@@ -15,6 +15,14 @@ PAMAC_PKG="pamac-all"
 
 # DNS Provider: cloudflare, quad9, google, adguard, or none
 DNS_PROVIDER="cloudflare"
+# Custom comma-separated DNS servers (optional, overrides DNS_PROVIDER list)
+# DNS_SERVERS=""
+
+# Mirror countries for reflector (comma-separated, e.g. "Brazil" or "Brazil,United States")
+MIRROR_COUNTRIES="Brazil"
+
+# Oh My Zsh theme (default: duellj)
+WELLARCH_ZSH_THEME="duellj"
 
 # Selected Flatpak app IDs
 SELECTED_APPS=()
@@ -57,7 +65,7 @@ SKIP_SHELL="false"
 # Skip system cleanup at the end
 SKIP_CLEANUP="false"
 
-# Skip GPU detection and intel-ucode recommendation
+# Skip GPU detection and CPU microcode (intel-ucode / amd-ucode)
 SKIP_GPU="false"
 
 # ==============================================================================
@@ -70,17 +78,20 @@ FORCE_RESOLV_LOCK="false"
 # Skip modifications to /etc/resolv.conf
 SKIP_RESOLV_CONF="false"
 
+# Remove orphan packages automatically during cleanup (required under --yes)
+REMOVE_ORPHANS="false"
+
 # Restart system after installation
 RESTART_SYSTEM="false"
 
 # ==============================================================================
-# Advanced Options (set via command line or environment)
+# Advanced Options (set via command line or config)
 # ==============================================================================
 
-# Download timeout in seconds (default: 300)
+# Download timeout in seconds (default: 300; Flatpak defaults to 900 if omitted)
 # DOWNLOAD_TIMEOUT="300"
 
-# Number of download retries (default: 3)
+# Number of download retries (default: 3, must be >= 1)
 # DOWNLOAD_RETRIES="3"
 
 # Log level: debug, info, warn, error (default: info)
