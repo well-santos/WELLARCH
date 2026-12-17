@@ -1,7 +1,7 @@
 #!/bin/bash
 # ==============================================================================
 # WELLARCH Test Suite
-# Unit and regression tests for WELLARCH v16.0.0
+# Unit and regression tests for WELLARCH v16.1.0
 # ==============================================================================
 
 # shellcheck disable=SC2016  # Expressions passed to assert_true/assert_false expand inside eval
@@ -105,7 +105,7 @@ test_version() {
     run_test "Version constant"
     assert_true '[[ -n "$WELLARCH_VERSION" ]]' "WELLARCH_VERSION is defined"
     assert_true '[[ "$WELLARCH_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]' "Version follows semver format"
-    assert_equals "16.0.0" "$WELLARCH_VERSION" "Version is 16.0.0"
+    assert_equals "16.1.0" "$WELLARCH_VERSION" "Version is 16.1.0"
 }
 
 test_is_installed() {
@@ -427,7 +427,7 @@ test_cli_flags() {
     local fresh_cache="${TEST_TMP_HOME}/fresh-cache"
     local ver_out
     ver_out=$(XDG_CACHE_HOME="$fresh_cache" bash "${SCRIPT_DIR}/wellarch.sh" --version)
-    assert_equals "WELLARCH v16.0.0" "$ver_out" "--version reports WELLARCH v16.0.0"
+    assert_equals "WELLARCH v16.1.0" "$ver_out" "--version reports WELLARCH v16.1.0"
     assert_false '[[ -d "${fresh_cache}/wellarch" ]]' "--version does not create cache directory"
 
     assert_true 'XDG_CACHE_HOME="$fresh_cache" bash "${SCRIPT_DIR}/wellarch.sh" --help >/dev/null' "--help exits 0"
@@ -643,7 +643,7 @@ test_script_syntax() {
 }
 
 test_v16_defaults_and_fixes() {
-    run_test "v16.0.0 defaults, package IDs, and regression checks"
+    run_test "v16.1.0 defaults, package IDs, and regression checks"
     assert_true 'grep -q "dev.vencord.Vesktop" "${SCRIPT_DIR}/wellarch.sh"' "Vesktop uses dev.vencord.Vesktop"
     assert_true 'grep -q "SHELLY_PKG=\"shelly-bin\"" "${SCRIPT_DIR}/wellarch.sh"' "wellarch.sh initializes SHELLY_PKG"
     assert_true 'grep -q "SHELLY_PKG=" "${SCRIPT_DIR}/wellarch-remove.sh"' "wellarch-remove.sh initializes SHELLY_PKG"

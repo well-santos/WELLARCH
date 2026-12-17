@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# WELLARCH Common Library v16.0.0
+# WELLARCH Common Library v16.1.0
 # Shared functions, colors, and constants for all WELLARCH scripts
 # ==============================================================================
 
@@ -13,7 +13,7 @@ readonly _WELLARCH_COMMON_LOADED=1
 # ==============================================================================
 # VERSION AND CONSTANTS
 # ==============================================================================
-readonly WELLARCH_VERSION="16.0.0"
+readonly WELLARCH_VERSION="16.1.0"
 
 # External URLs & packages (exported for use by sourcing scripts)
 readonly CHAOTIC_KEY="3056513887B78AEB"

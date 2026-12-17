@@ -1,5 +1,5 @@
 # ==============================================================================
-# WELLARCH Configuration File Example (v16.0.0)
+# WELLARCH Configuration File Example (v16.1.0)
 # Copy to ~/.config/wellarch/config and customize
 # Usage: ./wellarch.sh --config ~/.config/wellarch/config --yes
 # ==============================================================================
