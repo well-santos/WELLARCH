@@ -1,13 +1,13 @@
 #!/bin/bash
 # ==============================================================================
-# WELLARCH Installer v16.0.0
+# WELLARCH Installer v16.1.0
 # Downloads and executes WELLARCH from GitHub
 # Usage: curl -sSL https://raw.githubusercontent.com/well-santos/WELLARCH/main/install.sh | bash
 # ==============================================================================
 
 set -euo pipefail
 
-readonly VERSION="16.0.0"
+readonly VERSION="16.1.0"
 
 # Colors for stdout (banner) and stderr (logs)
 if [[ -t 1 ]]; then

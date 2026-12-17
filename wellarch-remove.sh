@@ -1,6 +1,6 @@
 #!/bin/bash
 # ==============================================================================
-# WELLARCH Remover v16.0.0
+# WELLARCH Remover v16.1.0
 # Script para remover/desfazer alterações do WELLARCH
 # ==============================================================================
 
@@ -65,7 +65,7 @@ else
     }
 fi
 
-VERSION="${WELLARCH_VERSION:-16.0.0}"
+VERSION="${WELLARCH_VERSION:-16.1.0}"
 CONFIG_DIR="${WELLARCH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/wellarch}"
 CACHE_DIR="${WELLARCH_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/wellarch}"
 LOGFILE="${CACHE_DIR}/wellarch-remove.log"
